@@ -2,6 +2,7 @@
 
 require_once('classes/Database/Connection.php');
 require_once('vendor/autoload.php');
+require_once('classes/Config/MailTransport.php');
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -51,17 +52,10 @@ class NewPassword
         try {
             $mail->CharSet = 'UTF-8';
 
-            $mail->isSMTP();
-            $mail->Host = 'smtp.gmail.com';
-            $mail->SMTPAuth = true;
-            $mail->Username = 'info@cameleonconception.com';
-            $mail->Password = 'wngu mfov cdtq tkak';
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = 587;
+            MailTransport::configureSmtp($mail);
 
 
             // Destinataires
-            $mail->setFrom('info@cameleonconception.com', 'Caméléon conception');
             $mail->addAddress($email); // Destinataire principal
             //$mail->addBCC('info@cameleonconception.com'); // Vous-même en CCI
 
@@ -95,7 +89,8 @@ class NewPassword
             echo json_encode($response);
 
         } catch (Exception $e) {
-            $response = ['success' => false, 'message' => 'Erreur lors de l\'envoi de l\'email : ' . $mail->ErrorInfo];
+            error_log('Temporary password email failed: ' . $e->getMessage());
+            $response = ['success' => false, 'message' => 'Erreur lors de l\'envoi du courriel. Consultez le journal du serveur.'];
             echo json_encode($response);
             return;
         }
@@ -204,17 +199,10 @@ class NewPassword
             try {
                 $mail->CharSet = 'UTF-8';
 
-                $mail->isSMTP();
-                $mail->Host = 'smtp.gmail.com';
-                $mail->SMTPAuth = true;
-                $mail->Username = 'info@cameleonconception.com';
-                $mail->Password = 'wngu mfov cdtq tkak';
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                $mail->Port = 587;
+                MailTransport::configureSmtp($mail);
 
 
                 // Destinataires
-                $mail->setFrom('info@cameleonconception.com', 'Caméléon conception');
                 $mail->addAddress($userData['email']); // Destinataire principal
                 //$mail->addBCC('info@cameleonconception.com'); // Vous-même en CCI
 
@@ -247,7 +235,8 @@ class NewPassword
                 $response = ['success' => true];
 
             } catch (Exception $e) {
-                $response = ['success' => false, 'message' => 'Erreur lors de l\'envoi de l\'email : ' . $mail->ErrorInfo];
+                error_log('Password update email failed: ' . $e->getMessage());
+                $response = ['success' => false, 'message' => 'Erreur lors de l\'envoi du courriel. Consultez le journal du serveur.'];
                 echo json_encode($response);
                 return;
             }

@@ -4,6 +4,7 @@ require_once('classes/Database/Connection.php');
 require_once('classes/API/PreOrder.php');
 require_once('classes/API/Profile.php');
 require_once('vendor/autoload.php');
+require_once('classes/Config/MailTransport.php');
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -99,16 +100,9 @@ public function addOrder($userId, $company, $fname, $lname, $phone, $userEmail, 
         try {
             $mail->CharSet = 'UTF-8';
 
-            $mail->isSMTP();
-            $mail->Host = 'smtp.gmail.com';
-            $mail->SMTPAuth = true;
-            $mail->Username = 'info@cameleonconception.com';
-            $mail->Password = 'wngu mfov cdtq tkak'; // Attention à l'utilisation de mot de passe en clair (app passwords)
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = 587;
+            MailTransport::configureSmtp($mail);
 
             // Destinataires
-            $mail->setFrom('info@cameleonconception.com', 'Caméléon conception');
             $mail->addAddress($userEmail); 
             $mail->addBCC('laboutiquec@cameleonconception.com');
 
@@ -146,6 +140,7 @@ public function addOrder($userId, $company, $fname, $lname, $phone, $userEmail, 
         } catch (Exception $e) {
             // CAS 2: Succès DB/Stock, Échec Email
             // Nous considérons toujours cela comme un succès côté client car le paiement est validé.
+            error_log('Order confirmation email failed: ' . $e->getMessage());
             $response = ['success' => true, 'message' => 'Votre commande a bien été reçue, mais nous n\'avons pas été en mesure de vous envoyer la confirmation par courriel.'];
         }
 
@@ -243,16 +238,9 @@ public function updatePaymentId($paymentId, $orderId, $variantsToUpdate, $email,
         try {
             $mail->CharSet = 'UTF-8';
 
-            $mail->isSMTP();
-            $mail->Host = 'smtp.gmail.com';
-            $mail->SMTPAuth = true;
-            $mail->Username = 'info@cameleonconception.com';
-            $mail->Password = 'wngu mfov cdtq tkak'; // Attention à l'utilisation de mot de passe en clair (app passwords)
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = 587;
+            MailTransport::configureSmtp($mail);
 
             // Destinataires
-            $mail->setFrom('info@cameleonconception.com', 'Caméléon conception');
             $mail->addAddress($email); 
             $mail->addBCC('laboutiquec@cameleonconception.com');
 
@@ -287,6 +275,7 @@ public function updatePaymentId($paymentId, $orderId, $variantsToUpdate, $email,
         } catch (Exception $e) {
             // CAS 2: Succès DB/Stock, Échec Email
             // Nous considérons toujours cela comme un succès côté client car le paiement est validé.
+            error_log('Order payment email failed: ' . $e->getMessage());
             $response = ['success' => true, 'message' => 'Votre commande a bien été reçue, mais nous n\'avons pas été en mesure de vous envoyer la confirmation par courriel.'];
         }
 
@@ -717,16 +706,9 @@ public function updateOrderStatus($id, $newStatus, $shippingLink, $shippingMessa
             try {
                 $mail->CharSet = 'UTF-8';
 
-                $mail->isSMTP();
-                $mail->Host = 'smtp.gmail.com';
-                $mail->SMTPAuth = true;
-                $mail->Username = 'info@cameleonconception.com';
-                $mail->Password = 'wngu mfov cdtq tkak';
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                $mail->Port = 587;
+                MailTransport::configureSmtp($mail);
 
 
-                $mail->setFrom('info@cameleonconception.com', 'Caméléon conception');
                 $mail->addAddress($clientEmail); 
 
                 
