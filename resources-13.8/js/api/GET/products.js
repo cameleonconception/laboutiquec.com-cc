@@ -433,7 +433,9 @@ document.addEventListener("DOMContentLoaded", function () {
   let categoriesRaw = searchParams.get("categories") || "";
   let themesRaw = searchParams.get("themes") || "";
   let colorsRaw = searchParams.get("colors") || "";
-  const searchFilters = readSageSearchFilters();
+  const explicitSageFilters = readSageSearchFilters();
+  const hasSageSpecificFilters = Object.keys(explicitSageFilters).length > 0;
+  const searchFilters = { ...explicitSageFilters };
   const hasSageSearch =
     Boolean(query || categoriesRaw || themesRaw || colorsRaw) ||
     Object.keys(searchFilters).length > 0;
@@ -461,7 +463,8 @@ document.addEventListener("DOMContentLoaded", function () {
     .then((response) => response.json())
     .then((data) => {
       if (data && data.success) {
-        let productsArray = data.products;
+        let productsArray =
+          hasSageSpecificFilters ? [] : (Array.isArray(data.products) ? data.products : []);
         let superAdminCategoriesList =
           document.querySelector("#categories-list");
         let superAdminColorsList = document.querySelector("#colors-list");
@@ -748,7 +751,7 @@ document.addEventListener("DOMContentLoaded", function () {
           });
         }
 
-        if (data.totalProducts !== undefined) {
+        if (!hasSageSpecificFilters && data.totalProducts !== undefined) {
           initInfiniteScroll(
             activePage,
             data.totalProducts,
