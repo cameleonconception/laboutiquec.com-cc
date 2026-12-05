@@ -807,6 +807,30 @@ public function translateSageProductNames(array $names): array
     return $translations;
 }
 
+public function translateSageProductTexts(array $texts): array
+{
+    if (!array_is_list($texts) || count($texts) < 1 || count($texts) > 40) {
+        throw new \InvalidArgumentException('Le lot de textes à traduire doit contenir de 1 à 40 éléments.');
+    }
+
+    $totalLength = 0;
+    $translations = [];
+    foreach ($texts as $text) {
+        if (!is_string($text) || strlen($text) > 10000) {
+            throw new \InvalidArgumentException('Un texte à traduire est invalide ou trop long.');
+        }
+
+        $totalLength += strlen($text);
+        if ($totalLength > 20000) {
+            throw new \InvalidArgumentException('Le lot de textes à traduire est trop volumineux.');
+        }
+
+        $translations[] = trim($text) === '' ? '' : $this->translateToFrench($text);
+    }
+
+    return $translations;
+}
+
 private function isEnglishSageCategory(string $category): bool
 {
     $categoriesPath = dirname(__DIR__, 2)

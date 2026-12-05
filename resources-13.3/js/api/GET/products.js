@@ -286,6 +286,18 @@ async function translateSageProductNames(names) {
   return names.map((name) => sageProductNameTranslations.get(name) || name);
 }
 
+function applySageProductNameTranslations(productContainer) {
+  productContainer.querySelectorAll(".sage-product-name").forEach((heading) => {
+    const originalName = heading.dataset.sageOriginalName;
+    const translatedName = sageProductNameTranslations.get(originalName);
+    if (!translatedName) return;
+
+    heading.textContent = translatedName;
+    const image = heading.closest(".product-card")?.querySelector(".product-image");
+    if (image) image.alt = `Image du produit ${translatedName}`;
+  });
+}
+
 async function loadSageProducts(
   activePage,
   query,
@@ -406,27 +418,18 @@ async function loadSageProducts(
                     <p style="display:none;">À partir de : ${formattedPrice} $</p>
                 </div>
             `;
+          const heading = infoWrapper.querySelector(".sage-product-name");
+          if (heading) heading.dataset.sageOriginalName = productName;
           infoWrapper.querySelector(".sage-product-spc").textContent = spc;
-          sageNameTargets.push({
-            name: productName,
-            heading: infoWrapper.querySelector(".sage-product-name"),
-            image: card.querySelector(".product-image"),
-          });
+          sageNameTargets.push(productName);
+          applySageProductNameTranslations(card);
         }
       }
 
       if (sageNameTargets.length > 0) {
         try {
-          const translatedNames = await translateSageProductNames(
-            sageNameTargets.map((target) => target.name),
-          );
-          sageNameTargets.forEach((target, index) => {
-            const translatedName = translatedNames[index];
-            if (target.heading) target.heading.textContent = translatedName;
-            if (target.image) {
-              target.image.alt = `Image du produit ${translatedName}`;
-            }
-          });
+          await translateSageProductNames(sageNameTargets);
+          applySageProductNameTranslations(productContainer);
         } catch (error) {
           console.error("Erreur lors de la traduction des noms Sage:", error);
           const errorMessage = document.createElement("p");

@@ -176,22 +176,22 @@ function decodeBase64UTF8(base64String) {
 // INITIALISATION DOM & FETCH
 // ----------------------------------------------------------------------
 
-async function translateText(text) {
-    if (!text || typeof text !== 'string') return text;
-    try {
-        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q=${encodeURIComponent(text)}`;
-        const response = await fetch(url);
-        const data = await response.json();
-        
-        // Recompose le texte si le résultat est découpé en plusieurs segments
-        if (data && data[0]) {
-            return data[0].map(segment => segment[0]).join('');
-        }
-        return text;
-    } catch (e) {
-        console.error("Erreur de traduction Google :", e);
-        return text;
+async function translateSageProductTexts(texts) {
+    const response = await fetch('./../api/POST/translateSageProductTexts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts })
+    });
+    const data = await response.json();
+
+    if (!response.ok || !data?.success) {
+        throw new Error(data?.error || `La traduction des détails a échoué (HTTP ${response.status}).`);
     }
+    if (!Array.isArray(data.translations) || data.translations.length !== texts.length) {
+        throw new Error('La réponse de traduction des détails est invalide.');
+    }
+
+    return data.translations;
 }
 
 function recordProductClick(type, id) {
@@ -241,26 +241,42 @@ document.addEventListener('DOMContentLoaded', function() {
                 throw new Error("Le serveur a renvoyé une réponse invalide.");
             }
         })
-        .then(async data => { // Ajout de async
+        .then(async data => {
             if (data && data.success) {
                 product = data.product;
 
-                // --- TRADUCTION DES ÉLÉMENTS REÇUS ---
-                if (product.name) {
-                    product.name = await translateText(product.name);
+                const translationTargets = [];
+                if (typeof product.name === 'string' && product.name.trim()) {
+                    translationTargets.push({ type: 'name', text: product.name });
                 }
-                if (product.description) {
-                    const decodedDesc = decodeBase64UTF8(product.description);
-                    const translatedDesc = await translateText(decodedDesc);
-                    // On ré-encode en Base64 pour conserver la compatibilité avec decodeBase64UTF8 dans displayProductDetails
-                    product.description = btoa(unescape(encodeURIComponent(translatedDesc)));
+                if (typeof product.description === 'string' && product.description.trim()) {
+                    translationTargets.push({
+                        type: 'description',
+                        text: decodeBase64UTF8(product.description)
+                    });
                 }
                 if (Array.isArray(product.categories)) {
-                    product.categories = await Promise.all(
-                        product.categories.map(cat => translateText(cat))
-                    );
+                    product.categories.forEach((category, index) => {
+                        if (typeof category === 'string' && category.trim()) {
+                            translationTargets.push({ type: 'category', index, text: category });
+                        }
+                    });
                 }
-                // -------------------------------------
+
+                if (translationTargets.length > 0) {
+                    const translations = await translateSageProductTexts(
+                        translationTargets.map(target => target.text)
+                    );
+                    translationTargets.forEach((target, index) => {
+                        if (target.type === 'name') {
+                            product.name = translations[index];
+                        } else if (target.type === 'description') {
+                            product.description = btoa(unescape(encodeURIComponent(translations[index])));
+                        } else if (target.type === 'category') {
+                            product.categories[target.index] = translations[index];
+                        }
+                    });
+                }
 
                 // --- APPLIQUER RS=1800 AUX PROPRIÉTÉS DU PRODUIT ---
                 if (product.imgUrl) {
@@ -287,10 +303,17 @@ document.addEventListener('DOMContentLoaded', function() {
                     updateProductImage(""); 
                 }
             } else {
-                console.error("Erreur renvoyée par l'API :", data.error || data);
+                throw new Error(data?.error || 'Impossible de charger les détails du produit.');
             }
         })
-        .catch(error => console.error('Error fetching products:', error));
+        .catch(error => {
+            console.error('Erreur de chargement des détails du produit :', error);
+            productContainer.replaceChildren();
+            const errorMessage = document.createElement('p');
+            errorMessage.className = 'products-load-error';
+            errorMessage.textContent = `Impossible de charger les détails du produit : ${error.message}`;
+            productContainer.appendChild(errorMessage);
+        });
 } else {
         window.location.href = `./studio?pid=${pid}&sku=${sku}&selectedColor=${selectedColorFromURL}`;
         return;
