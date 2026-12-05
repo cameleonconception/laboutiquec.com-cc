@@ -256,6 +256,72 @@ main.homePage .welcomeContainer{
     min-height: fit-content;
 }
 
+#filter-section details.sage-advanced-filters,
+#filter-section details.sage-advanced-filters[open] {
+    max-height: none;
+    overflow: visible;
+    
+}
+
+.sage-advanced-filter-grid,
+.sage-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding-bottom:10px;
+}
+
+.sage-filter-group {
+    padding: 8px 0;
+}
+
+.sage-filter-group h4 {
+    margin: 4px 0;
+}
+
+.sage-filter-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sage-filter-control input:not([type="checkbox"]),
+.sage-filter-control select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+}
+
+.sage-filter-control input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+}
+
+.sage-filter-control.sage-filter-checkbox {
+    flex-direction: row;
+    align-items: center;
+}
+
+.sage-filter-multi {
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.products-load-error {
+    grid-column: 1 / -1;
+    padding: 12px;
+    color: #842029;
+    background: #f8d7da;
+    border: 1px solid #f5c2c7;
+    border-radius: 6px;
+}
+
+.sage-filter-multi legend {
+    margin-bottom: 4px;
+}
+
 #toggle-filter-section.fullWidth {
     width: 350px;
     border-top-left-radius: 10px;

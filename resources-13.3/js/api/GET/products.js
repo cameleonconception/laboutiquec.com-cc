@@ -1,6 +1,130 @@
 window.lastLoadedProductsImgNames = {};
 let totalLoadedProducts = 0; // Compteur global de produits affichés
 let productClickCounts = {};
+const sageSearchFilterGroups = [
+  {
+    label: "Identification du produit",
+    fields: [
+      { key: "keywords", label: "Mots-clés", type: "text", placeholder: "tasse, bouteille" },
+      { key: "name", label: "Nom du produit", type: "text", placeholder: "bouteille isotherme" },
+      { key: "spc", label: "Code produit (SPC)", type: "text", placeholder: "ABC12345" },
+      { key: "itemNum", label: "Numéro d’article", type: "text", placeholder: "123456" },
+    ],
+  },
+  {
+    label: "Prix et caractéristiques",
+    fields: [
+      { key: "priceLow", label: "Prix minimum CAD", type: "number", step: "0.01", min: "0", placeholder: "5,00" },
+      { key: "priceHigh", label: "Prix maximum CAD", type: "number", step: "0.01", min: "0", placeholder: "50,00" },
+      { key: "quantity", label: "Quantité", type: "number", step: "1", min: "1", placeholder: "100" },
+      { key: "verify", label: "Produits vérifiés", type: "checkbox", defaultChecked: true },
+      { key: "hideExpiredPrice", label: "Masquer les produits dont le prix est expiré", type: "checkbox" },
+      { key: "recyclable", label: "Produits recyclables", type: "checkbox" },
+      { key: "environmentallyFriendly", label: "Produits écoresponsables", type: "checkbox" },
+      { key: "newProduct", label: "Nouveaux produits seulement", type: "checkbox" },
+      { key: "UnionShop", label: "Produits fabriqués par un atelier syndiqué", type: "checkbox" },
+      { key: "allAudiences", label: "Tous les publics", type: "checkbox" },
+      { key: "endUserOnly", label: "Produits destinés aux utilisateurs finaux", type: "checkbox", defaultChecked: true },
+      { key: "popular", label: "Produits populaires seulement", type: "checkbox" },
+      { key: "fresh", label: "Idées récentes seulement", type: "checkbox" },
+      { key: "timely", label: "Produits opportuns seulement", type: "checkbox" },
+    ],
+  },
+  {
+    label: "Production et fournisseurs",
+    fields: [
+      { key: "prodTime", label: "Délai de production maximal (jours ouvrables)", type: "number", step: "1", min: "0", placeholder: "15" },
+      { key: "includeRush", label: "Inclure les fournisseurs offrant un service accéléré", type: "checkbox" },
+      { key: "madeIn", label: "Pays de fabrication (code à 2 lettres)", type: "text", placeholder: "CA" },
+      { key: "suppId", label: "Numéro de fournisseur", type: "number", step: "1", min: "1", placeholder: "12345" },
+      { key: "lineName", label: "Nom de gamme du fournisseur", type: "text", placeholder: "Heritage" },
+      {
+        key: "siteCountry",
+        label: "Pays du site",
+        type: "select",
+        options: [
+          ["", "Tous les pays"],
+          ["CA", "Canada (CA)"],
+        ],
+        defaultValue: "",
+      },
+    ],
+  },
+];
+
+function readSageSearchFilters() {
+  const rawFilters = new URLSearchParams(window.location.search).get("searchFilters");
+  if (!rawFilters) return {};
+
+  try {
+    const filters = JSON.parse(rawFilters);
+    return filters && typeof filters === "object" && !Array.isArray(filters) ? filters : {};
+  } catch (error) {
+    console.error("Les filtres SAGE de l’URL sont invalides :", error);
+    return {};
+  }
+}
+
+function renderSageSearchFilters(filters) {
+  const groupsHtml = sageSearchFilterGroups.map((group) => {
+    const fieldsHtml = group.fields.map((field) => {
+      const currentValue = filters[field.key] ?? field.defaultValue;
+
+      if (field.type === "checkbox") {
+        const checked = currentValue === undefined ? Boolean(field.defaultChecked) : currentValue === true;
+        return `<label class="sage-filter-control sage-filter-checkbox"><input type="checkbox" data-sage-filter="${field.key}" data-default-checked="${Boolean(field.defaultChecked)}" ${checked ? "checked" : ""}>${field.label}</label>`;
+      }
+
+      if (field.type === "multiCheckbox") {
+        const selectedValues = Array.isArray(currentValue) ? currentValue : field.defaultValue;
+        return `<fieldset class="sage-filter-control sage-filter-multi"><legend>${field.label}</legend>${field.options.map(([value, label]) => `<label><input type="checkbox" data-sage-filter="${field.key}" value="${value}" data-default-values="${field.defaultValue.join(",")}" ${selectedValues.includes(value) ? "checked" : ""}>${label}</label>`).join("")}</fieldset>`;
+      }
+
+      if (field.type === "select") {
+        const value = currentValue ?? field.defaultValue;
+        return `<label class="sage-filter-control">${field.label}<select data-sage-filter="${field.key}" data-default-value="${field.defaultValue}">${field.options.map(([optionValue, label]) => `<option value="${optionValue}" ${String(value) === optionValue ? "selected" : ""}>${label}</option>`).join("")}</select></label>`;
+      }
+
+      const value = currentValue ?? "";
+      const attributes = [
+        `type="${field.type}"`,
+        `data-sage-filter="${field.key}"`,
+        `value="${escapeHTML(String(value))}"`,
+      ];
+      if (field.step) attributes.push(`step="${field.step}"`);
+      if (field.min) attributes.push(`min="${field.min}"`);
+      if (field.max) attributes.push(`max="${field.max}"`);
+      if (field.placeholder) {
+        attributes.push(`placeholder="${escapeHTML(field.placeholder)}"`);
+      }
+      if (field.defaultValue !== undefined) {
+        attributes.push(`data-default-value="${field.defaultValue}"`);
+      }
+      return `<label class="sage-filter-control">${field.label}<input ${attributes.join(" ")}></label>`;
+    }).join("");
+
+    return `<section class="sage-filter-group">${fieldsHtml}</section>`;
+  }).join("");
+
+  return `<details class="sage-advanced-filters"><summary>Options avancées</summary><div class="sage-advanced-filter-grid">${groupsHtml}</div></details>`;
+}
+
+function renderSageSortFilter(filters) {
+  const sortOptions = [
+    ["BESTMATCH", "Meilleure correspondance"],
+    ["PRICE", "Prix croissant"],
+    ["PRICEHIGHLOW", "Prix décroissant"],
+    ["POPULARITY", "Popularité"],
+    ["PREFGROUP", "Groupes de préférence"],
+  ];
+  const currentSort = filters.sort ?? "BESTMATCH";
+  const optionsHtml = sortOptions
+    .map(([value, label]) => `<option value="${value}" ${currentSort === value ? "selected" : ""}>${label}</option>`)
+    .join("");
+
+  return `<details><summary>Trier les produits</summary><select class="filter-search" data-sage-filter="sort" data-default-value="BESTMATCH">${optionsHtml}</select></details>`;
+}
+
 const productClickCountsLoaded = fetch("./api/GET/product-clicks")
   .then((response) => {
     if (!response.ok) {
@@ -24,6 +148,13 @@ function sortProductCardsByPopularity(productContainer) {
     const orderedCards = cards
       .map((card, index) => ({ card, index }))
       .sort((first, second) => {
+        const firstSource = first.card.dataset.popularityKey?.split(":")[0];
+        const secondSource = second.card.dataset.popularityKey?.split(":")[0];
+        const sourceOrder = { local: 0, sage: 1 };
+        const sourceDifference =
+          (sourceOrder[firstSource] ?? 2) - (sourceOrder[secondSource] ?? 2);
+        if (sourceDifference !== 0) return sourceDifference;
+
         const firstCount = Number(productClickCounts[first.card.dataset.popularityKey] || 0);
         const secondCount = Number(productClickCounts[second.card.dataset.popularityKey] || 0);
         return secondCount - firstCount || first.index - second.index;
@@ -143,7 +274,9 @@ async function loadSageProducts(
   activePage,
   query,
   categoriesRaw,
-  themesRaw, // <--- NOUVEAU
+  themesRaw,
+  colorsRaw,
+  searchFilters,
   productContainer,
 ) {
   try {
@@ -151,11 +284,21 @@ async function loadSageProducts(
       page: activePage,
       query: query,
       categories: categoriesRaw,
-      themes: themesRaw || '' // <--- NOUVEAU
+      themes: themesRaw || "",
+      colors: colorsRaw || "",
     });
+    if (Object.keys(searchFilters).length > 0) {
+      params.set("searchFilters", JSON.stringify(searchFilters));
+    }
 
     const response = await fetch('./api/GET/sageProducts?' + params.toString());
     const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data?.error || `Impossible de charger les produits SAGE (HTTP ${response.status}).`);
+    }
+    if (!data || !data.ok) {
+      throw new Error(data?.errMsg || data?.searchResponseMsg || data?.error || "La recherche SAGE a échoué.");
+    }
 
     if (
       data &&
@@ -285,6 +428,10 @@ async function loadSageProducts(
     if (totalLoadedProducts === 0) {
       showNoProductsMessage(productContainer);
     }
+    const errorMessage = document.createElement("p");
+    errorMessage.className = "products-load-error";
+    errorMessage.textContent = `Impossible de charger les produits SAGE : ${error.message}`;
+    productContainer.appendChild(errorMessage);
   }
 }
 
@@ -299,10 +446,13 @@ document.addEventListener("DOMContentLoaded", function () {
   const activePage = parseInt(searchParams.get("page")) || 1;
   const query = searchParams.get("query") || "";
   let categoriesRaw = searchParams.get("categories") || "";
-  let themesRaw = searchParams.get("themes") || ""; // <--- DÉCLARATION MANQUANTE ICI
+  let themesRaw = searchParams.get("themes") || "";
+  let colorsRaw = searchParams.get("colors") || "";
+  const searchFilters = readSageSearchFilters();
 
   let categories = categoriesRaw ? categoriesRaw.split(",") : [];
-  let themes = themesRaw ? themesRaw.split(",") : []; // <--- AJOUT POUR DÉCOUPER LES THÈMES
+  let themes = themesRaw ? themesRaw.split(",") : [];
+  let colors = colorsRaw ? colorsRaw.split(",") : [];
 
   // --- 1. CHARGEMENT DE VOS PRODUITS (PRIORITAIRES) ---
   fetch(
@@ -313,7 +463,9 @@ document.addEventListener("DOMContentLoaded", function () {
       "&categories=" +
       encodeURIComponent(categoriesRaw) +
       "&themes=" +
-      encodeURIComponent(themesRaw),
+      encodeURIComponent(themesRaw) +
+      "&colors=" +
+      encodeURIComponent(colorsRaw),
   )
     .then((response) => response.json())
     .then((data) => {
@@ -424,7 +576,9 @@ document.addEventListener("DOMContentLoaded", function () {
                             <button onclick='searchProduct()'>Filtrer</button>
                         </div>
                     </details>
-                    <input id='searchBar' type='search' placeholder='Rechercher un produit ou un SKU...' value='${query}'>
+                    ${renderSageSortFilter(searchFilters)}
+                    ${renderSageSearchFilters(searchFilters)}
+                    <input id='searchBar' type='search' placeholder='Rechercher un produit ou un SKU...' value='${escapeHTML(query)}'>
                     <button onclick='searchProduct()'>Filtrer</button>
                     <a class='toHideInBigScreen' href='./produits'>Supprimer les filtres</a>
                     <img onclick='window.location.href="./produits"' class='icons' src='static-resources/default/icons/black/reload.png'>
@@ -448,10 +602,12 @@ document.addEventListener("DOMContentLoaded", function () {
             (cat) => cat.trim() !== "",
           );
           const activeThemes = themes.filter((theme) => theme.trim() !== "");
+          const activeColors = colors.filter((color) => color.trim() !== "");
 
           if (
             activeCategories.length === 0 &&
-            activeThemes.length === 0
+            activeThemes.length === 0 &&
+            activeColors.length === 0
           ) {
             ownedCategory.style.display = "none";
           } else {
@@ -461,6 +617,9 @@ document.addEventListener("DOMContentLoaded", function () {
             );
             activeThemes.forEach((theme) =>
               addNewCategoryBadge(theme, "themes"),
+            );
+            activeColors.forEach((color) =>
+              addNewCategoryBadge(color, "colors"),
             );
           }
         }
@@ -614,6 +773,8 @@ document.addEventListener("DOMContentLoaded", function () {
         query,
         categoriesRaw,
         themesRaw,
+        colorsRaw,
+        searchFilters,
         productContainer,
       );
     })
@@ -624,6 +785,8 @@ document.addEventListener("DOMContentLoaded", function () {
         query,
         categoriesRaw,
         themesRaw,
+        colorsRaw,
+        searchFilters,
         productContainer,
       );
     });
@@ -802,7 +965,12 @@ function updateThumbnailNavVisibility(uniqueCardId) {
 
 function escapeHTML(str) {
   if (!str) return "";
-  return str.replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/'/g, "&#39;")
+    .replace(/"/g, "&quot;");
 }
 
 function addNewCategoryBadge(value, type) {
@@ -858,6 +1026,7 @@ function searchProduct() {
 
   let checkedCategories = [];
   let checkedThemes = [];
+  let checkedColors = [];
 
   document
     .querySelectorAll('input[type="checkbox"][data-type="categories"]:checked')
@@ -877,10 +1046,58 @@ function searchProduct() {
       }
     });
 
+  document
+    .querySelectorAll('input[type="checkbox"][data-type="colors"]:checked')
+    .forEach((colorInput) => checkedColors.push(colorInput.dataset.name));
+
+  const sageFilters = {};
+  const sageFilterControls = Array.from(
+    document.querySelectorAll("[data-sage-filter]"),
+  );
+  const multiFilterKeys = new Set(
+    sageFilterControls
+      .filter((control) => control.dataset.defaultValues !== undefined)
+      .map((control) => control.dataset.sageFilter),
+  );
+
+  for (const control of sageFilterControls) {
+    const key = control.dataset.sageFilter;
+    if (multiFilterKeys.has(key)) {
+      if (sageFilters[key] !== undefined) continue;
+      const selectedValues = sageFilterControls
+        .filter((field) => field.dataset.sageFilter === key && field.checked)
+        .map((field) => field.value);
+      const defaultValues = (control.dataset.defaultValues || "")
+        .split(",")
+        .filter(Boolean);
+      if (JSON.stringify(selectedValues) !== JSON.stringify(defaultValues)) {
+        sageFilters[key] = selectedValues;
+      }
+      continue;
+    }
+
+    if (control.type === "checkbox") {
+      const defaultChecked = control.dataset.defaultChecked === "true";
+      if (control.checked !== defaultChecked) {
+        sageFilters[key] = control.checked;
+      }
+      continue;
+    }
+
+    const value = control.value.trim();
+    if (value && value !== control.dataset.defaultValue) {
+      sageFilters[key] = value;
+    }
+  }
+
   const params = new URLSearchParams();
   if (searchBarValue) params.set("query", searchBarValue);
   if (checkedCategories.length > 0) params.set("categories", checkedCategories.join(","));
-  if (checkedThemes.length > 0) params.set("themes", checkedThemes.join(",")); // <--- NOUVEAU
+  if (checkedThemes.length > 0) params.set("themes", checkedThemes.join(","));
+  if (checkedColors.length > 0) params.set("colors", checkedColors.join(","));
+  if (Object.keys(sageFilters).length > 0) {
+    params.set("searchFilters", JSON.stringify(sageFilters));
+  }
 
   window.location.href = "./produits?" + params.toString();
 }
@@ -989,10 +1206,11 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
         const searchParams = new URLSearchParams(window.location.search);
         const query = searchParams.get("query") || "";
         const categoriesRaw = searchParams.get("categories") || "";
-        const themesRaw = searchParams.get("themes") || ""; // <--- NOUVEAU
+        const themesRaw = searchParams.get("themes") || "";
+        const colorsRaw = searchParams.get("colors") || "";
 
         fetch(
-          `./api/GET/products?page=${nextPage}&query=${encodeURIComponent(query)}&categories=${encodeURIComponent(categoriesRaw)}&themes=${encodeURIComponent(themesRaw)}`,
+          `./api/GET/products?page=${nextPage}&query=${encodeURIComponent(query)}&categories=${encodeURIComponent(categoriesRaw)}&themes=${encodeURIComponent(themesRaw)}&colors=${encodeURIComponent(colorsRaw)}`,
         )
           .then((r) => r.json())
           .then((data) => {

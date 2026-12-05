@@ -37,11 +37,6 @@
       "fr_name": "Agriculture"
     },
     {
-      "id": 7,
-      "en_name": "American",
-      "fr_name": "Américain"
-    },
-    {
       "id": 8,
       "en_name": "Amusement",
       "fr_name": "Divertissement"
@@ -512,11 +507,6 @@
       "fr_name": "Course à pied"
     },
     {
-      "id": 105,
-      "en_name": "July 4th",
-      "fr_name": "4 juillet"
-    },
-    {
       "id": 106,
       "en_name": "Kitchen",
       "fr_name": "Cuisine"
@@ -840,11 +830,6 @@
       "id": 171,
       "en_name": "St. Patrick's Day",
       "fr_name": "Saint-Patrick"
-    },
-    {
-      "id": 172,
-      "en_name": "State",
-      "fr_name": "État"
     },
     {
       "id": 173,

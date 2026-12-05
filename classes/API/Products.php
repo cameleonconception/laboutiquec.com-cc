@@ -15,6 +15,7 @@ class Products
 {
     private const PRODUCTS_PER_BATCH = 100;
     private const SAGE_PRODUCTS_CACHE_TTL = 432000;
+    private const SAGE_PRODUCTS_CACHE_VERSION = 2;
 
     // ---------------------------------------------------------
     // FONCTION DE DEBUG : ENVOIE var_dump DANS php_errors.log
@@ -289,6 +290,31 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
     $themesClean = is_array($themes) ? array_filter($themes, fn($theme) => trim($theme) !== '') : [];
     $queryClean = trim((string)$query);
 
+    // Résoudre les libellés Sage en anglais vers leurs noms français locaux.
+    $categorySearchNames = $categoriesClean;
+    $categoriesJsonPath = 'controllers/json/sageCategories.json';
+    if (!empty($categoriesClean) && file_exists($categoriesJsonPath)) {
+        $categoriesData = json_decode(file_get_contents($categoriesJsonPath), true);
+        $sageCategories = $categoriesData['items'] ?? $categoriesData['sageCategories'] ?? [];
+        if (is_array($sageCategories)) {
+            $selectedCategories = array_map('mb_strtolower', $categoriesClean);
+            foreach ($sageCategories as $sageCategory) {
+                $englishName = trim($sageCategory['en_name'] ?? '');
+                $frenchName = trim($sageCategory['fr_name'] ?? '');
+                if (
+                    ($englishName !== '' && in_array(mb_strtolower($englishName), $selectedCategories, true))
+                    || ($frenchName !== '' && in_array(mb_strtolower($frenchName), $selectedCategories, true))
+                ) {
+                    foreach ([$englishName, $frenchName] as $categoryName) {
+                        if ($categoryName !== '') {
+                            $categorySearchNames[] = $categoryName;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Les produits locaux n'ont pas de champ thème : une catégorie locale
     // peut toutefois correspondre à un thème Sage sélectionné.
     $themeCategoryNames = $themesClean;
@@ -311,7 +337,7 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
         }
     }
     $themeCategoryNames = array_unique($themeCategoryNames);
-    $categoriesForSearch = array_unique(array_merge($categoriesClean, $themeCategoryNames));
+    $categoriesForSearch = array_unique(array_merge($categorySearchNames, $themeCategoryNames));
 
     // -------------------------------------------------------------------------
     // DÉTECTION DES CATÉGORIES ET COULEURS PROCHES VIA LA RECHERCHE (LIKE)
@@ -340,11 +366,12 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
     $params = [];
     $scoreParams = []; // Séparation des paramètres pour le calcul du score
     $searchConditions = [];
+    $filterConditions = [];
     $scoreCalculations = ["0"];
 
     // PRIORITÉ 1 : La Recherche Textuelle ($query)
     if (!empty($queryClean)) {
-        $searchConditions[] = "P.sku = ?";
+        $queryMatchConditions = ["P.sku = ?"];
         $params[] = $queryClean;
         $scoreCalculations[] = "IF(P.sku = ?, 1000, 0)";
         $scoreParams[] = $queryClean;
@@ -369,7 +396,7 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
                 }
                 $wordConditions[] = $wordCondition . ")";
             }
-            $searchConditions[] = "(" . implode(" AND ", $wordConditions) . ")";
+            $queryMatchConditions[] = "(" . implode(" AND ", $wordConditions) . ")";
         } else {
             $searchParam = "%" . $queryClean . "%";
             $searchCondition = "(
@@ -382,8 +409,32 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
                 OR P.supplierId IN (SELECT id FROM suppliers WHERE name LIKE ?)";
                 $params[] = $searchParam;
             }
-            $searchConditions[] = $searchCondition . ")";
+            $queryMatchConditions[] = $searchCondition . ")";
         }
+
+        if (!empty($detectedCategories)) {
+            $detectedCategoryPlaceholders = implode(',', array_fill(0, count($detectedCategories), '?'));
+            $queryMatchConditions[] = "P.id IN (
+                SELECT pc.product_id
+                FROM product_category pc
+                JOIN categories C ON pc.category_id = C.id
+                WHERE C.name IN ($detectedCategoryPlaceholders)
+            )";
+            array_push($params, ...$detectedCategories);
+        }
+
+        if (!empty($detectedColors)) {
+            $detectedColorPlaceholders = implode(',', array_fill(0, count($detectedColors), '?'));
+            $queryMatchConditions[] = "P.id IN (
+                SELECT pscp.product_id
+                FROM product_size_color_price pscp
+                JOIN colors Cl ON pscp.color_id = Cl.id
+                WHERE Cl.name IN ($detectedColorPlaceholders)
+            )";
+            array_push($params, ...$detectedColors);
+        }
+
+        $searchConditions[] = "(" . implode(" OR ", $queryMatchConditions) . ")";
 
         // SCORE DE PERTINENCE
         $fullSearchParam = "%" . $queryClean . "%";
@@ -394,51 +445,53 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
         $scoreParams[] = $fullSearchParam;
     }
 
-    // PRIORITÉ 2 : Les Catégories
-    if (!empty($allCategoriesToSearch)) {
-        $catPlaceholders = implode(',', array_fill(0, count($allCategoriesToSearch), '?'));
-        $searchConditions[] = "P.id IN (
+    // Les filtres explicites se combinent entre eux et avec la recherche textuelle.
+    if (!empty($categoriesForSearch)) {
+        $catPlaceholders = implode(',', array_fill(0, count($categoriesForSearch), '?'));
+        $filterConditions[] = "P.id IN (
             SELECT pc.product_id 
             FROM product_category pc 
             JOIN categories C ON pc.category_id = C.id 
             WHERE C.name IN ($catPlaceholders)
         )";
-        foreach ($allCategoriesToSearch as $catName) { 
+        foreach ($categoriesForSearch as $catName) {
             $params[] = $catName; 
         }
 
-        if (!empty($categoriesForSearch)) {
-            $catListSql = "'" . implode("','", array_map('addslashes', $categoriesForSearch)) . "'";
-            $scoreCalculations[] = "IF(P.id IN (SELECT pc.product_id FROM product_category pc JOIN categories C ON pc.category_id = C.id WHERE C.name IN ($catListSql)), 50, 0)";
-        }
+        $scoreCatPlaceholders = implode(',', array_fill(0, count($categoriesForSearch), '?'));
+        $scoreCalculations[] = "IF(P.id IN (SELECT pc.product_id FROM product_category pc JOIN categories C ON pc.category_id = C.id WHERE C.name IN ($scoreCatPlaceholders)), 50, 0)";
+        array_push($scoreParams, ...$categoriesForSearch);
 
-        if (!empty($detectedCategories)) {
-            $catDetectedSql = "'" . implode("','", array_map('addslashes', $detectedCategories)) . "'";
-            $scoreCalculations[] = "IF(P.id IN (SELECT pc.product_id FROM product_category pc JOIN categories C ON pc.category_id = C.id WHERE C.name IN ($catDetectedSql)), 15, 0)";
-        }
     }
 
-    // PRIORITÉ 3 : Les Couleurs
-    if (!empty($allColorsToSearch)) {
-        $colorPlaceholders = implode(',', array_fill(0, count($allColorsToSearch), '?'));
-        $searchConditions[] = "P.id IN (
+    if (!empty($detectedCategories)) {
+        $detectedScorePlaceholders = implode(',', array_fill(0, count($detectedCategories), '?'));
+        $scoreCalculations[] = "IF(P.id IN (SELECT pc.product_id FROM product_category pc JOIN categories C ON pc.category_id = C.id WHERE C.name IN ($detectedScorePlaceholders)), 15, 0)";
+        array_push($scoreParams, ...$detectedCategories);
+    }
+
+    if (!empty($colorsClean)) {
+        $colorPlaceholders = implode(',', array_fill(0, count($colorsClean), '?'));
+        $filterConditions[] = "P.id IN (
             SELECT pscp.product_id 
             FROM product_size_color_price pscp 
             JOIN colors Cl ON pscp.color_id = Cl.id 
             WHERE Cl.name IN ($colorPlaceholders)
         )";
-        foreach ($allColorsToSearch as $colorName) { 
+        foreach ($colorsClean as $colorName) {
             $params[] = $colorName; 
         }
 
-        if (!empty($colorsClean)) {
-            $colorListSql = "'" . implode("','", array_map('addslashes', $colorsClean)) . "'";
-            $scoreCalculations[] = "IF(P.id IN (SELECT pscp.product_id FROM product_size_color_price pscp JOIN colors Cl ON pscp.color_id = Cl.id WHERE Cl.name IN ($colorListSql)), 30, 0)";
-        }
+        $scoreColorPlaceholders = implode(',', array_fill(0, count($colorsClean), '?'));
+        $scoreCalculations[] = "IF(P.id IN (SELECT pscp.product_id FROM product_size_color_price pscp JOIN colors Cl ON pscp.color_id = Cl.id WHERE Cl.name IN ($scoreColorPlaceholders)), 30, 0)";
+        array_push($scoreParams, ...$colorsClean);
     }
 
     if (!empty($searchConditions)) {
-        $whereClauses[] = "(" . implode(" OR ", $searchConditions) . ")";
+        $whereClauses[] = $searchConditions[0];
+    }
+    foreach ($filterConditions as $filterCondition) {
+        $whereClauses[] = $filterCondition;
     }
 
     $whereSql = " WHERE " . implode(" AND ", $whereClauses);
@@ -657,28 +710,60 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
 
 private function translateToEnglish(string $text): string
 {
-    if (empty(trim($text))) {
+    $text = trim($text);
+    if ($text === '' || preg_match('/\A(?:[A-Z0-9]{2,}(?:[-._][A-Z0-9]+)+|[A-Za-z0-9._-]*\d[A-Za-z0-9._-]*)\z/', $text)) {
         return $text;
-    }
-
-    // Supprime les accents lorsque l'extension intl est disponible.
-    if (class_exists(\Transliterator::class)) {
-        $transliterator = \Transliterator::create('NFD; [:Nonspacing Mark:] Remove; NFC;');
-        if ($transliterator !== false) {
-            $text = $transliterator->transliterate($text);
-        }
     }
 
     try {
-        // 'en' définit la langue de destination (Anglais)
-        // La langue source est détectée automatiquement
-        $tr = new GoogleTranslate('en');
-        return $tr->translate($text);
+        $tr = new GoogleTranslate('en', 'fr');
+        $translatedText = trim($tr->translate($text));
+        if ($translatedText === '') {
+            throw new \RuntimeException('Le service de traduction a retourné un résultat vide.');
+        }
+        return $translatedText;
     } catch (\Exception $e) {
-        // En cas de coupure réseau ou problème, on conserve le texte original
         error_log("Erreur de traduction : " . $e->getMessage());
-        return $text;
+        throw new \RuntimeException(
+            'Impossible de traduire les critères Sage du français vers l’anglais.',
+            0,
+            $e
+        );
     }
+}
+
+private function isEnglishSageCategory(string $category): bool
+{
+    $categoriesPath = dirname(__DIR__, 2)
+        . DIRECTORY_SEPARATOR . 'controllers'
+        . DIRECTORY_SEPARATOR . 'json'
+        . DIRECTORY_SEPARATOR . 'sageCategories.json';
+    if (!is_file($categoriesPath)) {
+        return false;
+    }
+
+    $contents = file_get_contents($categoriesPath);
+    if ($contents === false) {
+        error_log('Impossible de lire la liste des catégories Sage : ' . $categoriesPath);
+        return false;
+    }
+    $data = json_decode($contents, true);
+    $items = $data['items'] ?? $data['sageCategories'] ?? $data;
+    if (!is_array($items)) {
+        return false;
+    }
+
+    foreach ($items as $item) {
+        if (
+            is_array($item)
+            && isset($item['en_name'])
+            && strcasecmp(trim((string)$item['en_name']), $category) === 0
+        ) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 private function getSageProductsCachePath(array $requestData): string
@@ -688,6 +773,7 @@ private function getSageProductsCachePath(array $requestData): string
         . DIRECTORY_SEPARATOR . 'json'
         . DIRECTORY_SEPARATOR . 'sage';
     $cacheIdentity = [
+        'cacheVersion' => self::SAGE_PRODUCTS_CACHE_VERSION,
         'serviceId' => $requestData['serviceId'],
         'apiVer' => $requestData['apiVer'],
         'account' => $requestData['auth']['acctId'] . ':' . $requestData['auth']['loginId'],
@@ -1200,16 +1286,220 @@ private function logSageProductsUsage(
 }
 
 
-public function getSageProducts($page = 1, $query = '', $categories = [], $themes = [], $colors = [])
+private function normalizeSageSearchFilters(array $filters): array
 {
-    // 1. Normalisation des filtres reçus
+    $booleanFields = [
+        'itemNumExact', 'hideExpiredPrice', 'verify', 'recyclable',
+        'environmentallyFriendly', 'newProduct', 'UnionShop', 'allAudiences',
+        'endUserOnly', 'popular', 'fresh', 'timely', 'includeRush',
+        'applyPsSearchRestrictions', 'applyPsPriceAdjustments'
+    ];
+    $integerFields = [
+        'quantity', 'prodTime', 'suppId', 'thumbPicRes',
+        'maxTotalItems', 'startNum', 'maxRecs'
+    ];
+    $numberFields = ['priceLow', 'priceHigh'];
+    $stringFields = [
+        'keywords', 'spc', 'itemNum', 'name', 'esg', 'madeIn',
+        'prefGroups', 'lineName', 'siteCountry', 'updatedSince',
+        'sort', 'extraReturnFields', 'ref'
+    ];
+    $allowedFields = array_merge($booleanFields, $integerFields, $numberFields, $stringFields);
+    $normalized = [];
+
+    foreach ($filters as $field => $value) {
+        if (!is_string($field) || !in_array($field, $allowedFields, true)) {
+            throw new \InvalidArgumentException('Un filtre SAGE n’est pas reconnu.');
+        }
+
+        if ($field === 'extraReturnFields' && is_array($value)) {
+            foreach ($value as $extraField) {
+                if (!is_string($extraField)) {
+                    throw new \InvalidArgumentException('Les champs supplémentaires SAGE sont invalides.');
+                }
+            }
+            $value = implode(',', $value);
+        }
+
+        if (in_array($field, $booleanFields, true)) {
+            if (!is_bool($value) && !is_scalar($value)) {
+                throw new \InvalidArgumentException('Une option booléenne SAGE est invalide.');
+            }
+            $booleanValue = is_bool($value)
+                ? $value
+                : filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($booleanValue === null) {
+                throw new \InvalidArgumentException('Une option booléenne SAGE est invalide.');
+            }
+            $normalized[$field] = $booleanValue;
+            continue;
+        }
+
+        if (in_array($field, $integerFields, true)) {
+            if (!is_scalar($value)) {
+                throw new \InvalidArgumentException('Un nombre entier SAGE est invalide.');
+            }
+            $integerValue = filter_var($value, FILTER_VALIDATE_INT);
+            if ($integerValue === false) {
+                throw new \InvalidArgumentException('Un nombre entier SAGE est invalide.');
+            }
+            $normalized[$field] = $integerValue;
+            continue;
+        }
+
+        if (in_array($field, $numberFields, true)) {
+            if (!is_scalar($value) || !is_numeric($value) || (float)$value < 0) {
+                throw new \InvalidArgumentException('Un prix SAGE est invalide.');
+            }
+            $normalized[$field] = (float)$value;
+            continue;
+        }
+
+        if (!is_string($value)) {
+            throw new \InvalidArgumentException('Un filtre texte SAGE doit être une chaîne.');
+        }
+        $value = trim($value);
+        if (strlen($value) > 1000 || ($field === 'ref' && strlen($value) > 15)) {
+            throw new \InvalidArgumentException('Un filtre texte SAGE dépasse la longueur permise.');
+        }
+        if ($value !== '' || $field === 'extraReturnFields') {
+            $normalized[$field] = $value;
+        }
+    }
+
+    foreach (['quantity', 'suppId', 'startNum', 'maxRecs'] as $field) {
+        if (isset($normalized[$field]) && $normalized[$field] < 1) {
+            throw new \InvalidArgumentException('Un nombre SAGE doit être supérieur à zéro.');
+        }
+    }
+    if (isset($normalized['prodTime']) && $normalized['prodTime'] < 0) {
+        throw new \InvalidArgumentException('Le délai de production SAGE ne peut être négatif.');
+    }
+    if (isset($normalized['maxTotalItems']) && (
+        $normalized['maxTotalItems'] < 1 || $normalized['maxTotalItems'] > 50000
+    )) {
+        throw new \InvalidArgumentException('Le maximum de résultats SAGE doit être entre 1 et 50000.');
+    }
+    if (isset($normalized['maxRecs']) && $normalized['maxRecs'] > 50000) {
+        throw new \InvalidArgumentException('Le nombre de résultats par page SAGE ne peut dépasser 50000.');
+    }
+    if (isset($normalized['startNum']) !== isset($normalized['maxRecs'])) {
+        throw new \InvalidArgumentException('Les filtres startNum et maxRecs doivent être fournis ensemble.');
+    }
+    if (
+        isset($normalized['priceLow'], $normalized['priceHigh'])
+        && $normalized['priceLow'] > $normalized['priceHigh']
+    ) {
+        throw new \InvalidArgumentException('Le prix minimum SAGE dépasse le prix maximum.');
+    }
+    if (isset($normalized['sort']) && !in_array(
+        strtoupper($normalized['sort']),
+        ['PRICE', 'PRICEHIGHLOW', 'BESTMATCH', 'POPULARITY', 'PREFGROUP'],
+        true
+    )) {
+        throw new \InvalidArgumentException('Le tri SAGE demandé n’est pas valide.');
+    }
+    if (isset($normalized['sort'])) {
+        $normalized['sort'] = strtoupper($normalized['sort']);
+    }
+    if (isset($normalized['thumbPicRes']) && !in_array(
+        $normalized['thumbPicRes'],
+        [100, 150, 200, 300, 1800],
+        true
+    )) {
+        throw new \InvalidArgumentException('La résolution d’image SAGE demandée n’est pas valide.');
+    }
+    if (isset($normalized['extraReturnFields'])) {
+        $extraFields = array_filter(array_map('trim', explode(',', strtoupper($normalized['extraReturnFields']))));
+        $validExtraFields = [
+            'ITEMNUM', 'CATEGORY', 'DESCRIPTION', 'COLORS', 'THEMES',
+            'NET', 'SUPPID', 'LINE', 'SUPPLIER', 'PREFGROUPS', 'PRODTIME'
+        ];
+        if (array_diff($extraFields, $validExtraFields) !== []) {
+            throw new \InvalidArgumentException('Un champ de réponse supplémentaire SAGE est invalide.');
+        }
+        $normalized['extraReturnFields'] = implode(',', array_unique($extraFields));
+    }
+    foreach (['madeIn', 'siteCountry'] as $field) {
+        if (isset($normalized[$field]) && !preg_match('/\A[A-Za-z]{2}\z/', $normalized[$field])) {
+            throw new \InvalidArgumentException('Un code de pays SAGE doit contenir deux lettres.');
+        }
+    }
+    if (isset($normalized['updatedSince']) && (
+        !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\z/', $normalized['updatedSince'])
+        || strtotime($normalized['updatedSince']) === false
+    )) {
+        throw new \InvalidArgumentException('La date SAGE doit être au format ISO 8601 UTC.');
+    }
+
+    return $normalized;
+}
+
+private function getCadToUsdRate(): float
+{
+    $ch = curl_init('https://api.frankfurter.dev/v2/rate/cad/usd');
+    if ($ch === false) {
+        throw new \RuntimeException('Impossible de préparer la récupération du taux CAD vers USD.');
+    }
+
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_HTTPHEADER => ['Accept: application/json']
+    ]);
+
+    $response = curl_exec($ch);
+    $error = curl_error($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    unset($ch);
+
+    if ($response === false) {
+        error_log('Erreur de récupération du taux CAD vers USD : ' . $error);
+        throw new \RuntimeException('Impossible de récupérer le taux de change CAD vers USD.');
+    }
+    if ($httpCode !== 200) {
+        error_log('Le service de taux CAD vers USD a répondu HTTP ' . $httpCode . '.');
+        throw new \RuntimeException('Impossible de récupérer le taux de change CAD vers USD.');
+    }
+
+    $rateData = json_decode($response, true);
+    if (
+        !is_array($rateData)
+        || ($rateData['base'] ?? null) !== 'CAD'
+        || ($rateData['quote'] ?? null) !== 'USD'
+        || !isset($rateData['date'])
+        || !is_string($rateData['date'])
+        || !preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $rateData['date'])
+        || !isset($rateData['rate'])
+        || !is_numeric($rateData['rate'])
+        || (float)$rateData['rate'] <= 0
+    ) {
+        error_log('Réponse invalide du service de taux CAD vers USD.');
+        throw new \RuntimeException('Le taux de change CAD vers USD reçu est invalide.');
+    }
+
+    return (float)$rateData['rate'];
+}
+
+public function getSageProducts($page = 1, $query = '', $categories = [], $themes = [], $colors = [], $filters = [])
+{
     $categoriesArray = is_array($categories) ? $categories : explode(',', (string)$categories);
-    $categoriesList = array_filter(array_map('trim', $categoriesArray));
+    $categoriesList = array_values(array_filter(array_map('trim', $categoriesArray)));
     $themesArray = is_array($themes) ? $themes : explode(',', (string)$themes);
-    $themesList = array_filter(array_map('trim', $themesArray));
+    $themesList = array_values(array_filter(array_map('trim', $themesArray)));
     $colorsArray = is_array($colors) ? $colors : explode(',', (string)$colors);
-    $colorsList = array_filter(array_map('trim', $colorsArray));
+    $colorsList = array_values(array_filter(array_map('trim', $colorsArray)));
     $cleanQuery = trim((string)$query);
+    $filters = $this->normalizeSageSearchFilters(is_array($filters) ? $filters : []);
+    if (array_key_exists('priceLow', $filters) || array_key_exists('priceHigh', $filters)) {
+        $cadToUsdRate = $this->getCadToUsdRate();
+        foreach (['priceLow', 'priceHigh'] as $priceField) {
+            if (array_key_exists($priceField, $filters)) {
+                $filters[$priceField] = round($filters[$priceField] * $cadToUsdRate, 6);
+            }
+        }
+    }
     $host = strtolower(trim((string)(parse_url(
         'http://' . ($_SERVER['HTTP_HOST'] ?? ''),
         PHP_URL_HOST
@@ -1218,7 +1508,13 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         || preg_match('/\.(?:localhost|local|test)$/', $host) === 1;
 
     $usedMostPopularSearch = false;
-    if ($categoriesList === [] && $themesList === [] && $colorsList === [] && $cleanQuery === '') {
+    if (
+        $categoriesList === []
+        && $themesList === []
+        && $colorsList === []
+        && $cleanQuery === ''
+        && $filters === []
+    ) {
         $mostUsedSearch = $this->getMostUsedSageProductsSearch();
         if ($mostUsedSearch !== null) {
             $categoriesList = $mostUsedSearch['categories'];
@@ -1234,31 +1530,49 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         "loginId" => getenv('SAGE_LOGIN_ID') ?: ($_ENV['SAGE_LOGIN_ID'] ?? 'System'),
         "key"     => getenv('SAGE_AUTH_KEY') ?: ($_ENV['SAGE_AUTH_KEY'] ?? 'ff2a459cc459f1acbec11268a1e24c57')
     ];
-    $cacheSearchPayload = [
-        "sort"              => "POPULARITY",
-        "verify"            => 1,
-        "extraReturnFields" => "COLORS",
-        "quickSearch"       => $cleanQuery,
-        "categories"        => implode(',', $categoriesList)
+    $rawSearchPayload = [
+        'sort' => $filters['sort'] ?? 'BESTMATCH',
+        'verify' => $filters['verify'] ?? true,
+        'endUserOnly' => $filters['endUserOnly'] ?? true,
+        'thumbPicRes' => $filters['thumbPicRes'] ?? 150,
+        'extraReturnFields' => $filters['extraReturnFields'] ?? 'COLORS',
+        'maxTotalItems' => $filters['maxTotalItems'] ?? 1000,
+        'quickSearch' => $cleanQuery,
+        'categories' => implode(',', $categoriesList)
     ];
-    $cacheThemesString = implode(',', $themesList);
-    if ($cacheThemesString !== '') {
-        $cacheSearchPayload["themes"] = $cacheThemesString;
+    $themesString = implode(',', $themesList);
+    $colorsString = implode(',', $colorsList);
+    if ($themesString !== '') {
+        $rawSearchPayload['themes'] = $themesString;
     }
-    $cacheColorsString = implode(',', $colorsList);
-    if ($cacheColorsString !== '') {
-        $cacheSearchPayload["colors"] = $cacheColorsString;
+    if ($colorsString !== '') {
+        $rawSearchPayload['colors'] = $colorsString;
     }
-    if ($page > 1) {
-        $cacheSearchPayload["page"] = (int)$page;
+    foreach ($filters as $field => $value) {
+        if (!in_array($field, ['ref', 'sort', 'verify', 'endUserOnly', 'extraReturnFields', 'maxTotalItems'], true)) {
+            $rawSearchPayload[$field] = $value;
+        }
     }
-    $cacheRequestData = [
-        "serviceId" => 103,
-        "apiVer" => 130,
-        "auth" => $auth,
-        "search" => $cacheSearchPayload
+    if (isset($filters['extraReturnFields'])) {
+        if ($filters['extraReturnFields'] === '') {
+            unset($rawSearchPayload['extraReturnFields']);
+        } else {
+            $rawSearchPayload['extraReturnFields'] = $filters['extraReturnFields'];
+        }
+    }
+
+    $rawRequestData = [
+        'serviceId' => 103,
+        'apiVer' => 130,
+        'auth' => $auth,
+        'endBuyerSearch' => true,
+        'search' => $rawSearchPayload
     ];
-    $rawCachePath = $this->getSageProductsCachePath($cacheRequestData);
+    if (!empty($filters['ref'])) {
+        $rawRequestData['ref'] = $filters['ref'];
+    }
+
+    $rawCachePath = $this->getSageProductsCachePath($rawRequestData);
     $cachedResponse = $this->readSageProductsCache($rawCachePath, $isLocalHost);
     if ($cachedResponse === null && $usedMostPopularSearch) {
         $cacheFile = $mostUsedSearch['cacheFile'] ?? '';
@@ -1289,52 +1603,38 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         error_log('Impossible de sérialiser la réponse du cache Sage : ' . json_last_error_msg());
     }
 
-    // Traduction des catégories
     $translatedCategories = [];
-    foreach ($categoriesList as $cat) {
-        $translatedCategories[] = $this->translateToEnglish($cat);
+    foreach ($categoriesList as $category) {
+        $translatedCategories[] = $this->isEnglishSageCategory($category)
+            ? $category
+            : $this->translateToEnglish($category);
     }
-    $categoriesString = !empty($translatedCategories) ? implode(',', $translatedCategories) : '';
-
-    // 2. Normalisation des thèmes
-    $themesString = implode(',', $themesList);
-
-    // 3. Traduction des couleurs
     $translatedColors = [];
     foreach ($colorsList as $color) {
         $translatedColors[] = $this->translateToEnglish($color);
     }
-    $colorsString = !empty($translatedColors) ? implode(',', $translatedColors) : '';
-
-    // 4. Recherche textuelle
-    $quickSearchValue = $cleanQuery !== '' ? $this->translateToEnglish($cleanQuery) : '';
-
-    $url = "https://www.promoplace.com/ws/ws.dll/ConnectAPI";
-
-    // Garder les champs de recherche identiques au format attendu par Sage, même vides.
-    $searchPayload = [
-        "sort"              => "POPULARITY",
-        "verify"            => 1,
-        "extraReturnFields" => "COLORS",
-        "quickSearch"       => $quickSearchValue,
-        "categories"        => $categoriesString
-    ];
-    if (!empty($themesString)) {
-        $searchPayload["themes"] = $themesString;
+    $searchPayload = $rawSearchPayload;
+    $searchPayload['quickSearch'] = $cleanQuery !== '' ? $this->translateToEnglish($cleanQuery) : '';
+    $searchPayload['categories'] = implode(',', $translatedCategories);
+    if ($translatedColors !== []) {
+        $searchPayload['colors'] = implode(',', $translatedColors);
     }
-    if (!empty($colorsString)) {
-        $searchPayload["colors"] = $colorsString;
-    }
-    if ($page > 1) {
-        $searchPayload["page"] = (int)$page;
+    foreach (['keywords', 'name'] as $field) {
+        if (!empty($searchPayload[$field])) {
+            $searchPayload[$field] = $this->translateToEnglish($searchPayload[$field]);
+        }
     }
 
     $data = [
-        "serviceId" => 103,
-        "apiVer"    => 130,
-        "auth"      => $auth,
-        "search"    => $searchPayload
+        'serviceId' => 103,
+        'apiVer' => 130,
+        'auth' => $auth,
+        'endBuyerSearch' => true,
+        'search' => $searchPayload
     ];
+    if (!empty($filters['ref'])) {
+        $data['ref'] = $filters['ref'];
+    }
 
     if (!$usedMostPopularSearch && (
         $categoriesList !== []
@@ -1379,8 +1679,16 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         }
     }
 
-    $jsonData = json_encode($data);
+    $jsonData = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($jsonData === false) {
+        error_log('Impossible d’encoder la requête Sage : ' . json_last_error_msg());
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'Impossible de préparer la recherche Sage.']);
+        exit;
+    }
 
+    $url = 'https://www.promoplace.com/ws/ws.dll/ConnectAPI';
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
@@ -1393,7 +1701,7 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
     ]);
 
     $response = curl_exec($ch);
-    $error    = curl_error($ch);
+    $error = curl_error($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
@@ -1413,7 +1721,8 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         }
 
         http_response_code(500);
-        echo json_encode(["ok" => false, "error" => "Erreur cURL : " . $error]);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'Erreur lors de la connexion au service Sage.']);
         exit;
     }
 

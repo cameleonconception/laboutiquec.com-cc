@@ -17,5 +17,27 @@ $colors = (isset($_GET['colors']) && $_GET['colors'] !== '')
     ? array_filter(array_map('trim', explode(',', $_GET['colors']))) 
     : [];
 
+$searchFilters = [];
+if (isset($_GET['searchFilters']) && $_GET['searchFilters'] !== '') {
+    $decodedFilters = json_decode($_GET['searchFilters'], true);
+    if (!is_array($decodedFilters)) {
+        http_response_code(400);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'Les filtres SAGE doivent être un objet JSON valide.']);
+        exit;
+    }
+    $searchFilters = $decodedFilters;
+}
+
 $product = new Products;
-$product->getSageProducts($page, $query, $categories, $themes, $colors);
+try {
+    $product->getSageProducts($page, $query, $categories, $themes, $colors, $searchFilters);
+} catch (InvalidArgumentException $e) {
+    http_response_code(400);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+} catch (RuntimeException $e) {
+    http_response_code(502);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+}
