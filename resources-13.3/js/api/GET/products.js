@@ -160,9 +160,12 @@ function sortProductCardsByPopularity(productContainer) {
         return secondCount - firstCount || first.index - second.index;
       });
     const sentinel = productContainer.querySelector(".products-load-sentinel");
+    const skeleton = productContainer.querySelector(".sage-skeleton-card");
 
     orderedCards.forEach(({ card }) => {
-      if (sentinel) {
+      if (skeleton) {
+        productContainer.insertBefore(card, skeleton);
+      } else if (sentinel) {
         productContainer.insertBefore(card, sentinel);
       } else {
         productContainer.appendChild(card);
@@ -768,6 +771,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
 
       // --- 2. APRES VOS PRODUITS, ON CHARGE LES PRODUITS SAGE ---
+      showSageProductSkeletons(productContainer);
       loadSageProducts(
         activePage,
         query,
@@ -780,6 +784,7 @@ document.addEventListener("DOMContentLoaded", function () {
     })
     .catch((error) => {
       console.error("Erreur lors du chargement des produits locaux:", error);
+      showSageProductSkeletons(productContainer);
       loadSageProducts(
         activePage,
         query,
@@ -1164,6 +1169,21 @@ function showSkeletons(container, count = 8) {
     skeletonsHtml += `<div class="skeleton-card"></div>`;
   }
   container.innerHTML = skeletonsHtml;
+}
+
+function showSageProductSkeletons(container, count = 6) {
+  container.querySelectorAll(".skeleton-card").forEach((skeleton) => skeleton.remove());
+
+  const sentinel = container.querySelector(".products-load-sentinel");
+  for (let i = 0; i < count; i++) {
+    const skeleton = document.createElement("div");
+    skeleton.className = "skeleton-card sage-skeleton-card";
+    if (sentinel) {
+      container.insertBefore(skeleton, sentinel);
+    } else {
+      container.appendChild(skeleton);
+    }
+  }
 }
 
 // Chargement des lots suivants au défilement, sans pagination visible.
