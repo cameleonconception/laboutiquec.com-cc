@@ -702,7 +702,6 @@ function buildSagePricingHtml(product) {
         : '';
     return `
         <section class="sage-pricing-details">
-            <h2>Prix par quantité</h2>
             <table>
                 <thead>
                     <tr>

@@ -781,6 +781,12 @@ height:fit-content;
     padding:15px;
 }
 
+.sage-pricing-details{
+    display: flex;
+    flex-direction: column;
+    gap:10px;
+}
+
 .sage-pricing-details table{
     width:100%;
     border-collapse:collapse;
