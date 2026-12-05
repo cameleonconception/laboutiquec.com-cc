@@ -1,6 +1,5 @@
 window.lastLoadedProductsImgNames = {};
 let totalLoadedProducts = 0; // Compteur global de produits affichés
-let productClickCounts = {};
 const sageSearchFilterGroups = [
   {
     label: "Identification du produit",
@@ -125,75 +124,29 @@ function renderSageSortFilter(filters) {
   return `<details><summary>Trier les produits</summary><select class="filter-search" data-sage-filter="sort" data-default-value="BESTMATCH">${optionsHtml}</select></details>`;
 }
 
-const productClickCountsLoaded = fetch("./api/GET/product-clicks")
-  .then((response) => {
-    if (!response.ok) {
-      throw new Error(`Impossible de charger les clics produits (HTTP ${response.status}).`);
-    }
-    return response.json();
-  })
-  .then((data) => {
-    if (!data || !data.success || !data.counts || typeof data.counts !== "object") {
-      throw new Error("Réponse invalide pour les clics produits.");
-    }
-    productClickCounts = data.counts;
-  })
-  .catch((error) => {
-    console.error("Erreur lors du chargement des clics produits :", error);
-  });
-
-function sortProductCardsByPopularity(productContainer) {
-  productClickCountsLoaded.then(() => {
-    const cards = Array.from(productContainer.querySelectorAll(".product-card"));
-    const orderedCards = cards
-      .map((card, index) => ({ card, index }))
-      .sort((first, second) => {
-        const firstSource = first.card.dataset.popularityKey?.split(":")[0];
-        const secondSource = second.card.dataset.popularityKey?.split(":")[0];
-        const sourceOrder = { local: 0, sage: 1 };
-        const sourceDifference =
-          (sourceOrder[firstSource] ?? 2) - (sourceOrder[secondSource] ?? 2);
-        if (sourceDifference !== 0) return sourceDifference;
-
-        const firstCount = Number(productClickCounts[first.card.dataset.popularityKey] || 0);
-        const secondCount = Number(productClickCounts[second.card.dataset.popularityKey] || 0);
-        return secondCount - firstCount || first.index - second.index;
-      });
-    const sentinel = productContainer.querySelector(".products-load-sentinel");
-    const skeleton = productContainer.querySelector(".sage-skeleton-card");
-
-    orderedCards.forEach(({ card }) => {
-      if (skeleton) {
-        productContainer.insertBefore(card, skeleton);
-      } else if (sentinel) {
-        productContainer.insertBefore(card, sentinel);
-      } else {
-        productContainer.appendChild(card);
-      }
+function sortProductCardsBySource(productContainer) {
+  const cards = Array.from(productContainer.querySelectorAll(".product-card"));
+  const sourceOrder = { local: 0, sage: 1 };
+  const orderedCards = cards
+    .map((card, index) => ({ card, index }))
+    .sort((first, second) => {
+      const sourceDifference =
+        (sourceOrder[first.card.dataset.productSource] ?? 2) -
+        (sourceOrder[second.card.dataset.productSource] ?? 2);
+      return sourceDifference || first.index - second.index;
     });
-  });
-}
+  const sentinel = productContainer.querySelector(".products-load-sentinel");
+  const skeleton = productContainer.querySelector(".sage-skeleton-card");
 
-function recordProductClick(type, id) {
-  const body = new URLSearchParams({ type, id: String(id) });
-  fetch("./api/POST/product-click", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-    keepalive: true,
-  })
-    .then((response) => {
-      if (!response.ok) {
-        throw new Error(`Impossible d'enregistrer le clic (HTTP ${response.status}).`);
-      }
-      return response.json();
-    })
-    .then((data) => {
-      if (!data.success) {
-        throw new Error(data.message || "Impossible d'enregistrer le clic produit.");
-      }
-    })
-    .catch((error) => console.error("Erreur d'enregistrement du clic produit :", error));
+  orderedCards.forEach(({ card }) => {
+    if (skeleton) {
+      productContainer.insertBefore(card, skeleton);
+    } else if (sentinel) {
+      productContainer.insertBefore(card, sentinel);
+    } else {
+      productContainer.appendChild(card);
+    }
+  });
 }
 
 function parseImageFilename(fileName) {
@@ -379,9 +332,8 @@ async function loadSageProducts(
 
         const card = document.createElement("div");
         card.className = `product-card`;
-        card.dataset.popularityKey = `sage:${spc.toUpperCase()}`;
+        card.dataset.productSource = "sage";
         card.onclick = () => {
-          recordProductClick("sage", spc);
           window.location.href = cardRedirectUrl;
         };
 
@@ -438,7 +390,7 @@ async function loadSageProducts(
           productContainer.appendChild(errorMessage);
         }
       }
-      sortProductCardsByPopularity(productContainer);
+      sortProductCardsBySource(productContainer);
     }
 
     productContainer
@@ -700,9 +652,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const card = document.createElement("div");
             card.className = `product-card ${activeHtml}`;
-            card.dataset.popularityKey = `local:${baseSku.toUpperCase()}`;
+            card.dataset.productSource = "local";
             card.onclick = () => {
-              recordProductClick("local", baseSku);
               window.location.href = cardRedirectUrl;
             };
 
@@ -761,7 +712,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                         alt="Image de la couleur ${safeColor}"
                                         loading="lazy" 
                                         onerror="this.onerror=null; this.src='./static-resources/default/products/introuvable-point-interogation.webp';"
-                                        onclick="recordProductClick('local', '${baseSku}'); window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
+                                        onclick="window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
                                     >`;
                 });
               }
@@ -772,7 +723,7 @@ document.addEventListener("DOMContentLoaded", function () {
           });
         });
 
-        sortProductCardsByPopularity(productContainer);
+        sortProductCardsBySource(productContainer);
 
         let supplierSelect = document.querySelector("#supplier");
         if (data.suppliers && supplierSelect) {
@@ -1309,9 +1260,8 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
 
                 const card = document.createElement("div");
                 card.className = `product-card ${activeHtml}`;
-                card.dataset.popularityKey = `local:${baseSku.toUpperCase()}`;
+                card.dataset.productSource = "local";
                 card.onclick = () => {
-                  recordProductClick("local", baseSku);
                   window.location.href = cardRedirectUrl;
                 };
 
@@ -1368,7 +1318,7 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
                         alt="Image de la couleur ${safeColor}"
                         loading="lazy" 
                         onerror="this.onerror=null; this.src='./static-resources/default/products/introuvable-point-interogation.webp';"
-                        onclick="recordProductClick('local', '${baseSku}'); window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
+                        onclick="window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
                     >`;
                     });
                   }
@@ -1382,7 +1332,7 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
               });
             });
 
-            sortProductCardsByPopularity(productContainer);
+            sortProductCardsBySource(productContainer);
             nextPage++;
             loadingNext = false;
             if (nextPage > pageCount) {
