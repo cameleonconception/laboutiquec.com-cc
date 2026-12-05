@@ -702,17 +702,18 @@ function buildSagePricingHtml(product) {
         : '';
     return `
         <section class="sage-pricing-details">
-            <h2>Prix selon la quantité</h2>
-            <table style="border-collapse:collapse; width:100%;">
+            <h2>Prix par quantité</h2>
+            <table>
                 <thead>
                     <tr>
-                        <th style="text-align:left;">Quantité</th>
-                        <th style="text-align:left;">Prix unitaire</th>
-                        ${hasNetPrices ? '<th style="text-align:left;">Prix net (admin)</th>' : ''}
+                        <th>Quantité</th>
+                        <th>Prix unitaire</th>
+                        ${hasNetPrices ? '<th>Prix net (admin)</th>' : ''}
                     </tr>
                 </thead>
                 <tbody>${rows.join('')}</tbody>
             </table>
+            <p class="sage-pricing-note">Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.</p>
             ${supplierName ? `<p>Fournisseur : ${escapeProductDetailHtml(supplierName)}</p>` : ''}
         </section>
     `;

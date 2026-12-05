@@ -2027,6 +2027,23 @@ public function getSageProductDetailsBySpc($spc)
             }
         }
 
+        $pricingCurrency = strtoupper(trim((string)($product['currency'] ?? '')));
+        $pricingPrices = is_array($product['prc'] ?? null) ? $product['prc'] : [];
+        $netPrices = is_array($product['net'] ?? null) ? $product['net'] : [];
+        $conversionRate = 1.0;
+        if ($pricingPrices !== [] || ($isAdmin && $netPrices !== [])) {
+            if ($pricingCurrency === 'USD') {
+                $conversionRate = 1 / $this->getCadToUsdRate();
+            } elseif ($pricingCurrency !== 'CAD') {
+                throw new \RuntimeException('La devise des prix Sage est manquante ou non prise en charge.');
+            }
+        }
+        $convertPricesToCad = static function (array $prices) use ($conversionRate): array {
+            return array_map(static function ($price) use ($conversionRate) {
+                return is_numeric($price) ? round((float)$price * $conversionRate, 2) : $price;
+            }, $prices);
+        };
+
         // Ne transmettre au navigateur que les champs utilisés par la fiche produit.
         $safeProduct = [
             'name'        => $name,
@@ -2040,15 +2057,15 @@ public function getSageProductDetailsBySpc($spc)
             'id'           => $spc,
             'pricing'      => [
                 'quantities' => is_array($product['qty'] ?? null) ? $product['qty'] : [],
-                'prices'     => is_array($product['prc'] ?? null) ? $product['prc'] : [],
-                'currency'   => $product['currency'] ?? ''
+                'prices'     => $convertPricesToCad($pricingPrices),
+                'currency'   => 'CAD'
             ]
         ];
 
         if ($isAdmin) {
             $adminDetails = [];
-            if (is_array($product['net'] ?? null)) {
-                $adminDetails['netPrices'] = $product['net'];
+            if ($netPrices !== []) {
+                $adminDetails['netPrices'] = $convertPricesToCad($netPrices);
             }
             if (!empty($product['supplier']['coName'])) {
                 $adminDetails['supplierName'] = $product['supplier']['coName'];

@@ -781,6 +781,33 @@ height:fit-content;
     padding:15px;
 }
 
+.sage-pricing-details table{
+    width:100%;
+    border-collapse:collapse;
+    border:1px solid rgba(0, 0, 0, 0.2);
+}
+
+.sage-pricing-details th,
+.sage-pricing-details td{
+    border:1px solid rgba(0, 0, 0, 0.2);
+    padding:10px;
+    text-align:left;
+}
+
+.sage-pricing-details thead{
+    background-color:rgba(0, 0, 0, 0.2);
+}
+
+.sage-pricing-details tbody tr:nth-child(even){
+    background-color:rgba(0, 0, 0, 0.05);
+}
+
+.sage-pricing-details .sage-pricing-note{
+    color:var(--secondary-color);
+    font-size:0.8rem;
+    line-height:1.45;
+}
+
 .light{
     color:var(--secondary-color);
 }
