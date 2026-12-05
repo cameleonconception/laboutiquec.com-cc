@@ -252,25 +252,38 @@ function getProductImageUrl(imgNamesRaw, targetPrefix, targetPosition = 1) {
 
 const sageProductNameTranslations = new Map();
 
-async function translateSageProductName(name) {
-  if (!name || sageProductNameTranslations.has(name)) {
-    return sageProductNameTranslations.get(name) || name;
+async function translateSageProductNames(names) {
+  const uniqueNames = [...new Set(
+    names.filter((name) => typeof name === "string" && name.trim() !== ""),
+  )];
+  const pendingNames = uniqueNames.filter((name) => !sageProductNameTranslations.has(name));
+
+  for (let offset = 0; offset < pendingNames.length; offset += 40) {
+    const nameBatch = pendingNames.slice(offset, offset + 40);
+    const response = await fetch("./api/POST/translateSageProductNames", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: nameBatch }),
+    });
+    const data = await response.json();
+
+    if (!response.ok || !data?.success) {
+      throw new Error(data?.error || `La traduction des noms a échoué (HTTP ${response.status}).`);
+    }
+    if (
+      !Array.isArray(data.translations)
+      || data.translations.length !== nameBatch.length
+      || data.translations.some((translation) => typeof translation !== "string")
+    ) {
+      throw new Error("La réponse de traduction des noms est invalide.");
+    }
+
+    nameBatch.forEach((name, index) => {
+      sageProductNameTranslations.set(name, data.translations[index]);
+    });
   }
 
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q=${encodeURIComponent(name)}`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`La traduction du nom Sage a échoué (HTTP ${response.status}).`);
-  }
-
-  const data = await response.json();
-  const translatedName =
-    Array.isArray(data?.[0]) ?
-      data[0].map((segment) => segment[0]).join("")
-    : name;
-
-  sageProductNameTranslations.set(name, translatedName);
-  return translatedName;
+  return names.map((name) => sageProductNameTranslations.get(name) || name);
 }
 
 async function loadSageProducts(
@@ -402,15 +415,24 @@ async function loadSageProducts(
         }
       }
 
-      for (const target of sageNameTargets) {
+      if (sageNameTargets.length > 0) {
         try {
-          const translatedName = await translateSageProductName(target.name);
-          if (target.heading) target.heading.textContent = translatedName;
-          if (target.image) {
-            target.image.alt = `Image du produit ${translatedName}`;
-          }
+          const translatedNames = await translateSageProductNames(
+            sageNameTargets.map((target) => target.name),
+          );
+          sageNameTargets.forEach((target, index) => {
+            const translatedName = translatedNames[index];
+            if (target.heading) target.heading.textContent = translatedName;
+            if (target.image) {
+              target.image.alt = `Image du produit ${translatedName}`;
+            }
+          });
         } catch (error) {
-          console.error("Erreur lors de la traduction du nom Sage:", error);
+          console.error("Erreur lors de la traduction des noms Sage:", error);
+          const errorMessage = document.createElement("p");
+          errorMessage.className = "products-load-error";
+          errorMessage.textContent = `La traduction des noms de produits a échoué : ${error.message}`;
+          productContainer.appendChild(errorMessage);
         }
       }
       sortProductCardsByPopularity(productContainer);

@@ -708,6 +708,40 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
  * Helper privé pour exécuter la requête cURL vers Sage et retourner le tableau d'items
  */
 
+private function getGoogleTranslateOptions(): array
+{
+    $projectRoot = dirname(__DIR__, 2);
+    $phpDirectory = dirname(PHP_BINARY);
+    $amppsRoot = dirname($phpDirectory);
+    $caBundlePaths = [
+        ini_get('curl.cainfo'),
+        ini_get('openssl.cafile'),
+        getenv('SSL_CERT_FILE'),
+        getenv('CURL_CA_BUNDLE'),
+        $projectRoot
+            . DIRECTORY_SEPARATOR . 'vendor'
+            . DIRECTORY_SEPARATOR . 'composer'
+            . DIRECTORY_SEPARATOR . 'ca-bundle'
+            . DIRECTORY_SEPARATOR . 'res'
+            . DIRECTORY_SEPARATOR . 'cacert.pem',
+        $amppsRoot
+            . DIRECTORY_SEPARATOR . 'phpmyadmin'
+            . DIRECTORY_SEPARATOR . 'vendor'
+            . DIRECTORY_SEPARATOR . 'composer'
+            . DIRECTORY_SEPARATOR . 'ca-bundle'
+            . DIRECTORY_SEPARATOR . 'res'
+            . DIRECTORY_SEPARATOR . 'cacert.pem'
+    ];
+
+    foreach ($caBundlePaths as $caBundlePath) {
+        if (is_string($caBundlePath) && $caBundlePath !== '' && is_file($caBundlePath)) {
+            return ['verify' => $caBundlePath];
+        }
+    }
+
+    return [];
+}
+
 private function translateToEnglish(string $text): string
 {
     $text = trim($text);
@@ -716,7 +750,7 @@ private function translateToEnglish(string $text): string
     }
 
     try {
-        $tr = new GoogleTranslate('en', 'fr');
+        $tr = new GoogleTranslate('en', 'fr', $this->getGoogleTranslateOptions());
         $translatedText = trim($tr->translate($text));
         if ($translatedText === '') {
             throw new \RuntimeException('Le service de traduction a retourné un résultat vide.');
@@ -730,6 +764,47 @@ private function translateToEnglish(string $text): string
             $e
         );
     }
+}
+
+private function translateToFrench(string $text): string
+{
+    $text = trim($text);
+    if ($text === '') {
+        return '';
+    }
+
+    try {
+        $translator = new GoogleTranslate('fr', 'en', $this->getGoogleTranslateOptions());
+        $translatedText = trim($translator->translate($text));
+        if ($translatedText === '') {
+            throw new \RuntimeException('Le service de traduction a retourné un résultat vide.');
+        }
+        return $translatedText;
+    } catch (\Exception $e) {
+        error_log('Erreur de traduction du nom de produit Sage : ' . $e->getMessage());
+        throw new \RuntimeException(
+            'Impossible de traduire les noms de produits en français.',
+            0,
+            $e
+        );
+    }
+}
+
+public function translateSageProductNames(array $names): array
+{
+    if (!array_is_list($names) || count($names) < 1 || count($names) > 40) {
+        throw new \InvalidArgumentException('Le lot de noms à traduire doit contenir de 1 à 40 produits.');
+    }
+
+    $translations = [];
+    foreach ($names as $name) {
+        if (!is_string($name) || trim($name) === '' || strlen($name) > 1000) {
+            throw new \InvalidArgumentException('Un nom de produit à traduire est invalide.');
+        }
+        $translations[] = $this->translateToFrench($name);
+    }
+
+    return $translations;
 }
 
 private function isEnglishSageCategory(string $category): bool
