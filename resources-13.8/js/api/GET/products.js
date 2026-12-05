@@ -51,27 +51,25 @@ const sageSearchFilterGroups = [
   },
 ];
 
-const defaultSageSearchFilters = { siteCountry: "CA" };
-
 function readSageSearchFilters() {
   const rawFilters = new URLSearchParams(window.location.search).get("searchFilters");
-  if (!rawFilters) return { ...defaultSageSearchFilters };
+  if (!rawFilters) return {};
 
   try {
     const filters = JSON.parse(rawFilters);
-    return filters && typeof filters === "object" && !Array.isArray(filters)
-      ? { ...defaultSageSearchFilters, ...filters }
-      : { ...defaultSageSearchFilters };
+    return filters && typeof filters === "object" && !Array.isArray(filters) ? filters : {};
   } catch (error) {
     console.error("Les filtres SAGE de l’URL sont invalides :", error);
-    return { ...defaultSageSearchFilters };
+    return {};
   }
 }
 
-function renderSageSearchFilters(filters) {
+function renderSageSearchFilters(filters, hasSearch) {
   const groupsHtml = sageSearchFilterGroups.map((group) => {
     const fieldsHtml = group.fields.map((field) => {
-      const currentValue = filters[field.key] ?? field.defaultValue;
+      const defaultValue =
+        field.key === "siteCountry" ? (hasSearch ? "CA" : "") : field.defaultValue;
+      const currentValue = filters[field.key] ?? defaultValue;
 
       if (field.type === "checkbox") {
         const checked = currentValue === undefined ? Boolean(field.defaultChecked) : currentValue === true;
@@ -84,8 +82,8 @@ function renderSageSearchFilters(filters) {
       }
 
       if (field.type === "select") {
-        const value = currentValue ?? field.defaultValue;
-        return `<label class="sage-filter-control">${field.label}<select data-sage-filter="${field.key}" data-default-value="${field.defaultValue}">${field.options.map(([optionValue, label]) => `<option value="${optionValue}" ${String(value) === optionValue ? "selected" : ""}>${label}</option>`).join("")}</select></label>`;
+        const value = currentValue ?? defaultValue;
+        return `<label class="sage-filter-control">${field.label}<select data-sage-filter="${field.key}" data-default-value="${defaultValue}">${field.options.map(([optionValue, label]) => `<option value="${optionValue}" ${String(value) === optionValue ? "selected" : ""}>${label}</option>`).join("")}</select></label>`;
       }
 
       const value = currentValue ?? "";
@@ -436,6 +434,12 @@ document.addEventListener("DOMContentLoaded", function () {
   let themesRaw = searchParams.get("themes") || "";
   let colorsRaw = searchParams.get("colors") || "";
   const searchFilters = readSageSearchFilters();
+  const hasSageSearch =
+    Boolean(query || categoriesRaw || themesRaw || colorsRaw) ||
+    Object.keys(searchFilters).length > 0;
+  if (hasSageSearch && !Object.prototype.hasOwnProperty.call(searchFilters, "siteCountry")) {
+    searchFilters.siteCountry = "CA";
+  }
 
   let categories = categoriesRaw ? categoriesRaw.split(",") : [];
   let themes = themesRaw ? themesRaw.split(",") : [];
@@ -564,7 +568,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         </div>
                     </details>
                     ${renderSageSortFilter(searchFilters)}
-                    ${renderSageSearchFilters(searchFilters)}
+                    ${renderSageSearchFilters(searchFilters, hasSageSearch)}
                     <input id='searchBar' type='search' placeholder='Rechercher un produit ou un SKU...' value='${escapeHTML(query)}'>
                     <button onclick='searchProduct()'>Filtrer</button>
                     <a class='toHideInBigScreen' href='./produits'>Supprimer les filtres</a>
