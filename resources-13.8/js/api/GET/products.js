@@ -45,22 +45,26 @@ const sageSearchFilterGroups = [
           ["", "Tous les pays"],
           ["CA", "Canada (CA)"],
         ],
-        defaultValue: "",
+        defaultValue: "CA",
       },
     ],
   },
 ];
 
+const defaultSageSearchFilters = { siteCountry: "CA" };
+
 function readSageSearchFilters() {
   const rawFilters = new URLSearchParams(window.location.search).get("searchFilters");
-  if (!rawFilters) return {};
+  if (!rawFilters) return { ...defaultSageSearchFilters };
 
   try {
     const filters = JSON.parse(rawFilters);
-    return filters && typeof filters === "object" && !Array.isArray(filters) ? filters : {};
+    return filters && typeof filters === "object" && !Array.isArray(filters)
+      ? { ...defaultSageSearchFilters, ...filters }
+      : { ...defaultSageSearchFilters };
   } catch (error) {
     console.error("Les filtres SAGE de l’URL sont invalides :", error);
-    return {};
+    return { ...defaultSageSearchFilters };
   }
 }
 
@@ -205,7 +209,7 @@ function getProductImageUrl(imgNamesRaw, targetPrefix, targetPosition = 1) {
 
 const sageProductNameTranslations = new Map();
 
-async function translateSageProductNames(names) {
+async function translateSageProductNames(names, onBatchTranslated) {
   const uniqueNames = [...new Set(
     names.filter((name) => typeof name === "string" && name.trim() !== ""),
   )];
@@ -234,6 +238,7 @@ async function translateSageProductNames(names) {
     nameBatch.forEach((name, index) => {
       sageProductNameTranslations.set(name, data.translations[index]);
     });
+    onBatchTranslated();
   }
 
   return names.map((name) => sageProductNameTranslations.get(name) || name);
@@ -380,7 +385,9 @@ async function loadSageProducts(
 
       if (sageNameTargets.length > 0) {
         try {
-          await translateSageProductNames(sageNameTargets);
+          await translateSageProductNames(sageNameTargets, () =>
+            applySageProductNameTranslations(productContainer),
+          );
           applySageProductNameTranslations(productContainer);
         } catch (error) {
           console.error("Erreur lors de la traduction des noms Sage:", error);
@@ -1061,6 +1068,13 @@ function searchProduct() {
       const defaultChecked = control.dataset.defaultChecked === "true";
       if (control.checked !== defaultChecked) {
         sageFilters[key] = control.checked;
+      }
+      continue;
+    }
+
+    if (control.tagName === "SELECT") {
+      if (control.value !== control.dataset.defaultValue) {
+        sageFilters[key] = control.value;
       }
       continue;
     }
