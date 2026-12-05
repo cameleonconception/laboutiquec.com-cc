@@ -1869,6 +1869,17 @@ public function getSageProductDetailsBySpc($spc)
             exit;
         }
 
+        $profile = new Profile();
+        $userId = $profile->getUserInfo_id();
+        $isAdmin = false;
+        if ($userId !== null) {
+            $dbConnection = new Connection();
+            $pdo = $dbConnection->getPDO();
+            $stmtRole = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+            $stmtRole->execute([$userId]);
+            $isAdmin = in_array((int)$stmtRole->fetchColumn(), [1, 2], true);
+        }
+
         $url = "https://www.promoplace.com/ws/ws.dll/ConnectAPI";
         $auth = [
             "acctId"  => getenv('SAGE_ACCT_ID')  ?: ($_ENV['SAGE_ACCT_ID']  ?? '272296'),
@@ -1941,10 +1952,11 @@ public function getSageProductDetailsBySpc($spc)
         }
 
         $data = [
-            "serviceId" => 104,
+            "serviceId" => 105,
             "apiVer"    => 130,
             "auth"      => $auth,
-            "prodEId"   => $eid
+            "prodEId"   => $eid,
+            "includeSuppInfo" => $isAdmin ? 1 : 0
         ];
 
         $jsonData = json_encode($data);
@@ -1972,7 +1984,7 @@ public function getSageProductDetailsBySpc($spc)
 
         if ($httpCode !== 200) {
             http_response_code($httpCode);
-            echo json_encode(['success' => false, 'error' => "Erreur API Sage (HTTP $httpCode)", 'details' => $response]);
+            echo json_encode(['success' => false, 'error' => "Erreur API Sage (HTTP $httpCode)"]);
             exit;
         }
 
@@ -2015,21 +2027,40 @@ public function getSageProductDetailsBySpc($spc)
             }
         }
 
-        // Réponse valide retournée au client
+        // Ne transmettre au navigateur que les champs utilisés par la fiche produit.
+        $safeProduct = [
+            'name'        => $name,
+            'colors'      => $colorsArray,
+            'categories'  => $categoriesArray,
+            'colorImages' => $colorImages,
+            'imgUrl'      => $pics[0]['url'] ?? "",
+            'description' => $description,
+            'spc'         => $spc,
+            'sku'          => $spc,
+            'id'           => $spc,
+            'pricing'      => [
+                'quantities' => is_array($product['qty'] ?? null) ? $product['qty'] : [],
+                'prices'     => is_array($product['prc'] ?? null) ? $product['prc'] : [],
+                'currency'   => $product['currency'] ?? ''
+            ]
+        ];
+
+        if ($isAdmin) {
+            $adminDetails = [];
+            if (is_array($product['net'] ?? null)) {
+                $adminDetails['netPrices'] = $product['net'];
+            }
+            if (!empty($product['supplier']['coName'])) {
+                $adminDetails['supplierName'] = $product['supplier']['coName'];
+            }
+            if ($adminDetails) {
+                $safeProduct['adminDetails'] = $adminDetails;
+            }
+        }
+
         echo json_encode([
             'success' => true,
-            'product' => [
-                'name'        => $name,
-                'colors'      => $colorsArray,
-                'categories'  => $categoriesArray,
-                'colorImages' => $colorImages,
-                'imgUrl'      => $pics[0]['url'] ?? "",
-                'description' => $description,
-                'spc' => $spc,
-                'sku' => $spc,
-                'id' => $spc,
-                //'raw'         => $product
-            ]
+            'product' => $safeProduct
         ]);
         exit;
 

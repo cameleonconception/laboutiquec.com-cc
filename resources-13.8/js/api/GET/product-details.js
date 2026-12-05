@@ -640,6 +640,84 @@ function updateActiveThumbnail(selectedColor) {
 // AFFICHAGE PRINCIPAL
 // ----------------------------------------------------------------------
 
+function escapeProductDetailHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[character]);
+}
+
+function formatSagePrice(value, currency) {
+    if (value === null || value === undefined) return '';
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || String(value).trim() === '') return '';
+
+    if (/^[A-Z]{3}$/.test(currency)) {
+        try {
+            return new Intl.NumberFormat('fr-CA', {
+                style: 'currency',
+                currency
+            }).format(amount);
+        } catch {
+            // Fall back to the API's amount and currency if Intl rejects the code.
+        }
+    }
+
+    return `${amount.toFixed(2)}${currency ? ` ${escapeProductDetailHtml(currency)}` : ''}`;
+}
+
+function buildSagePricingHtml(product) {
+    const pricing = product.pricing;
+    if (!pricing || !Array.isArray(pricing.quantities) || !Array.isArray(pricing.prices)) return '';
+
+    const adminDetails = product.adminDetails || {};
+    const netPrices = Array.isArray(adminDetails.netPrices) ? adminDetails.netPrices : [];
+    const hasNetPrices = netPrices.some(price => formatSagePrice(price, pricing.currency));
+    const rows = [];
+
+    pricing.quantities.forEach((quantity, index) => {
+        const quantityValue = Number(quantity);
+        const publicPrice = formatSagePrice(pricing.prices[index], pricing.currency);
+        if (!Number.isFinite(quantityValue) || quantityValue <= 0 || !publicPrice) return;
+
+        const netPrice = hasNetPrices
+            ? formatSagePrice(netPrices[index], pricing.currency)
+            : '';
+        rows.push(`
+            <tr>
+                <td>${escapeProductDetailHtml(quantityValue.toLocaleString('fr-CA'))}+</td>
+                <td>${escapeProductDetailHtml(publicPrice)}</td>
+                ${hasNetPrices ? `<td>${netPrice ? escapeProductDetailHtml(netPrice) : '—'}</td>` : ''}
+            </tr>
+        `);
+    });
+
+    if (rows.length === 0) return '';
+
+    const supplierName = typeof adminDetails.supplierName === 'string'
+        ? adminDetails.supplierName.trim()
+        : '';
+    return `
+        <section class="sage-pricing-details">
+            <h2>Prix selon la quantité</h2>
+            <table style="border-collapse:collapse; width:100%;">
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">Quantité</th>
+                        <th style="text-align:left;">Prix unitaire</th>
+                        ${hasNetPrices ? '<th style="text-align:left;">Prix net (admin)</th>' : ''}
+                    </tr>
+                </thead>
+                <tbody>${rows.join('')}</tbody>
+            </table>
+            ${supplierName ? `<p>Fournisseur : ${escapeProductDetailHtml(supplierName)}</p>` : ''}
+        </section>
+    `;
+}
+
 function displayProductDetails(product, container, similarProducts = []) {
     document.title = product.name;
     let activeHtml = product.active == 0 ? 'notActive' : '';
@@ -735,6 +813,7 @@ function displayProductDetails(product, container, similarProducts = []) {
                 <p class='light supplier-name' style="margin-top:-15px;"></p>
                 <p class='light' style="margin-top:-10px;">${product.sku}</p>
                 <p>${decodeBase64UTF8(product.description)}</p>
+                ${buildSagePricingHtml(product)}
             `;
             const supplierName = textBlock.querySelector('.supplier-name');
             if (supplierName && product.supplier?.name) {
