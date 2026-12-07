@@ -2030,8 +2030,30 @@ public function getSageProductDetailsBySpc($spc)
         $pricingCurrency = strtoupper(trim((string)($product['currency'] ?? '')));
         $pricingPrices = is_array($product['prc'] ?? null) ? $product['prc'] : [];
         $netPrices = is_array($product['net'] ?? null) ? $product['net'] : [];
+        $additionalChargeFields = [
+            'setupChg' => 'setupChgCode',
+            'repeatSetupChg' => 'repeatSetupChgCode',
+            'screenChg' => 'screenChgCode',
+            'plateChg' => 'plateChgCode',
+            'dieChg' => 'dieChgCode',
+            'toolingChg' => 'toolingChgCode',
+            'addClrChg' => 'addClrChgCode',
+            'addClrRunChg' => 'addClrRunChgCode'
+        ];
+        $rawAdditionalCharges = [];
+        $rawChargeCodes = [];
+        if ($isAdmin) {
+            foreach ($additionalChargeFields as $chargeField => $codeField) {
+                if (array_key_exists($chargeField, $product)) {
+                    $rawAdditionalCharges[$chargeField] = $product[$chargeField];
+                }
+                if (array_key_exists($codeField, $product)) {
+                    $rawChargeCodes[$chargeField] = $product[$codeField];
+                }
+            }
+        }
         $conversionRate = 1.0;
-        if ($pricingPrices !== [] || ($isAdmin && $netPrices !== [])) {
+        if ($pricingPrices !== [] || ($isAdmin && ($netPrices !== [] || $rawAdditionalCharges !== []))) {
             if ($pricingCurrency === 'USD') {
                 $conversionRate = 1 / $this->getCadToUsdRate();
             } elseif ($pricingCurrency !== 'CAD') {
@@ -2043,6 +2065,15 @@ public function getSageProductDetailsBySpc($spc)
                 return is_numeric($price) ? round((float)$price * $conversionRate, 2) : $price;
             }, $prices);
         };
+        $productDetailFields = [
+            'decorationMethod',
+            'imprintArea',
+            'imprintLoc',
+            'secondImprintArea',
+            'secondImprintLoc',
+            'priceIncludes',
+            'prodTime'
+        ];
 
         // Ne transmettre au navigateur que les champs utilisés par la fiche produit.
         $safeProduct = [
@@ -2064,11 +2095,38 @@ public function getSageProductDetailsBySpc($spc)
 
         if ($isAdmin) {
             $adminDetails = [];
+            $adminProductDetails = [];
+            foreach ($productDetailFields as $detailField) {
+                if (array_key_exists($detailField, $product)) {
+                    $adminProductDetails[$detailField] = $product[$detailField];
+                }
+            }
+            if ($adminProductDetails !== []) {
+                $adminDetails['productDetails'] = $adminProductDetails;
+            }
             if ($netPrices !== []) {
                 $adminDetails['netPrices'] = $convertPricesToCad($netPrices);
             }
             if (!empty($product['supplier']['coName'])) {
                 $adminDetails['supplierName'] = $product['supplier']['coName'];
+            }
+            if ($rawAdditionalCharges !== []) {
+                $adminChargeCodes = [];
+                $adminCharges = ['currency' => 'CAD'];
+                foreach ($rawAdditionalCharges as $chargeField => $chargeValue) {
+                    $adminCharges[$chargeField] = is_array($chargeValue)
+                        ? $convertPricesToCad($chargeValue)
+                        : (is_numeric($chargeValue)
+                            ? round((float)$chargeValue * $conversionRate, 2)
+                            : $chargeValue);
+                    if (array_key_exists($chargeField, $rawChargeCodes)) {
+                        $adminChargeCodes[$chargeField] = $rawChargeCodes[$chargeField];
+                    }
+                }
+                if ($adminChargeCodes !== []) {
+                    $adminCharges['chargeCodes'] = $adminChargeCodes;
+                }
+                $adminDetails['additionalCharges'] = $adminCharges;
             }
             if ($adminDetails) {
                 $safeProduct['adminDetails'] = $adminDetails;

@@ -233,6 +233,20 @@ document.addEventListener('DOMContentLoaded', function() {
                         text: decodeBase64UTF8(product.description)
                     });
                 }
+                const adminProductDetails = product.adminDetails?.productDetails || {};
+                [
+                    'decorationMethod',
+                    'imprintArea',
+                    'imprintLoc',
+                    'secondImprintArea',
+                    'secondImprintLoc',
+                    'priceIncludes',
+                    'prodTime'
+                ].forEach(key => {
+                    if (typeof adminProductDetails[key] === 'string' && adminProductDetails[key].trim()) {
+                        translationTargets.push({ type: 'adminProductDetail', key, text: adminProductDetails[key] });
+                    }
+                });
                 if (Array.isArray(product.categories)) {
                     product.categories.forEach((category, index) => {
                         if (typeof category === 'string' && category.trim()) {
@@ -250,6 +264,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             product.name = translations[index];
                         } else if (target.type === 'description') {
                             product.description = btoa(unescape(encodeURIComponent(translations[index])));
+                        } else if (target.type === 'adminProductDetail') {
+                            product.adminDetails.productDetails[target.key] = translations[index];
                         } else if (target.type === 'category') {
                             product.categories[target.index] = translations[index];
                         }
@@ -671,51 +687,118 @@ function formatSagePrice(value, currency) {
 
 function buildSagePricingHtml(product) {
     const pricing = product.pricing;
-    if (!pricing || !Array.isArray(pricing.quantities) || !Array.isArray(pricing.prices)) return '';
+    const hasPricing = pricing
+        && Array.isArray(pricing.quantities)
+        && Array.isArray(pricing.prices);
 
     const adminDetails = product.adminDetails || {};
     const netPrices = Array.isArray(adminDetails.netPrices) ? adminDetails.netPrices : [];
-    const hasNetPrices = netPrices.some(price => formatSagePrice(price, pricing.currency));
+    const pricingCurrency = pricing?.currency || 'CAD';
+    const hasNetPrices = netPrices.some(price => formatSagePrice(price, pricingCurrency));
     const rows = [];
 
-    pricing.quantities.forEach((quantity, index) => {
-        const quantityValue = Number(quantity);
-        const publicPrice = formatSagePrice(pricing.prices[index], pricing.currency);
-        if (!Number.isFinite(quantityValue) || quantityValue <= 0 || !publicPrice) return;
+    if (hasPricing) {
+        pricing.quantities.forEach((quantity, index) => {
+            const quantityValue = Number(quantity);
+            const publicPrice = formatSagePrice(pricing.prices[index], pricingCurrency);
+            if (!Number.isFinite(quantityValue) || quantityValue <= 0 || !publicPrice) return;
 
-        const netPrice = hasNetPrices
-            ? formatSagePrice(netPrices[index], pricing.currency)
-            : '';
-        rows.push(`
-            <tr>
-                <td>${escapeProductDetailHtml(quantityValue.toLocaleString('fr-CA'))}+</td>
-                <td>${escapeProductDetailHtml(publicPrice)}</td>
-                ${hasNetPrices ? `<td>${netPrice ? escapeProductDetailHtml(netPrice) : '—'}</td>` : ''}
-            </tr>
-        `);
-    });
-
-    if (rows.length === 0) return '';
+            const netPrice = hasNetPrices
+                ? formatSagePrice(netPrices[index], pricingCurrency)
+                : '';
+            rows.push(`
+                <tr>
+                    <td>${escapeProductDetailHtml(quantityValue.toLocaleString('fr-CA'))}+</td>
+                    <td>${escapeProductDetailHtml(publicPrice)}</td>
+                    ${hasNetPrices ? `<td>${netPrice ? escapeProductDetailHtml(netPrice) : '—'}</td>` : ''}
+                </tr>
+            `);
+        });
+    }
 
     const supplierName = typeof adminDetails.supplierName === 'string'
         ? adminDetails.supplierName.trim()
         : '';
+    const detailLabels = [
+        ['decorationMethod', 'Méthode de décoration'],
+        ['imprintArea', 'Zone d’impression'],
+        ['imprintLoc', 'Emplacement de l’impression'],
+        ['secondImprintArea', 'Deuxième zone d’impression'],
+        ['secondImprintLoc', 'Deuxième emplacement d’impression'],
+        ['priceIncludes', 'Le prix comprend'],
+        ['prodTime', 'Délai de production']
+    ];
+    const adminProductDetails = adminDetails.productDetails || {};
+    const productDetails = detailLabels
+        .filter(([key]) => typeof adminProductDetails[key] === 'string' && adminProductDetails[key].trim())
+        .map(([key, label]) => `${label} : ${escapeProductDetailHtml(adminProductDetails[key].trim())}`);
+    const additionalCharges = buildSageAdditionalChargesHtml(adminDetails);
+    if (supplierName) {
+        productDetails.push(`Fournisseur : ${escapeProductDetailHtml(supplierName)}`);
+    }
+
+    if (rows.length === 0 && productDetails.length === 0 && !additionalCharges) return '';
+
+    const pricingNote = rows.length > 0
+        ? 'Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.'
+        : '';
+    const noteContent = [pricingNote, ...productDetails, additionalCharges].filter(Boolean).join('<br>');
+
     return `
         <section class="sage-pricing-details">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Quantité</th>
-                        <th>Prix unitaire</th>
-                        ${hasNetPrices ? '<th>Prix net (admin)</th>' : ''}
-                    </tr>
-                </thead>
-                <tbody>${rows.join('')}</tbody>
-            </table>
-            <p class="sage-pricing-note">Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.</p>
-            ${supplierName ? `<p>Fournisseur : ${escapeProductDetailHtml(supplierName)}</p>` : ''}
+            ${rows.length > 0 ? `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Quantité</th>
+                            <th>Prix unitaire</th>
+                            ${hasNetPrices ? '<th>Prix net (admin)</th>' : ''}
+                        </tr>
+                    </thead>
+                    <tbody>${rows.join('')}</tbody>
+                </table>
+            ` : ''}
+            ${noteContent ? `<p class="sage-pricing-note">${noteContent}</p>` : ''}
         </section>
     `;
+}
+
+function buildSageAdditionalChargesHtml(adminDetails) {
+    const additionalCharges = adminDetails.additionalCharges || {};
+    const chargeCodes = additionalCharges.chargeCodes || {};
+    const charges = [
+        ['setupChg', 'Setup charge'],
+        ['repeatSetupChg', 'Repeat setup charge'],
+        ['screenChg', 'Screen charge'],
+        ['plateChg', 'Plate charge'],
+        ['dieChg', 'Die charge'],
+        ['toolingChg', 'Tooling charge'],
+        ['addClrChg', 'Frais couleur supp.'],
+        ['addClrRunChg', 'Frais d’impression pour couleur additionnelle']
+    ];
+    const items = [];
+
+    charges.forEach(([key, label]) => {
+        const value = additionalCharges[key];
+        const values = Array.isArray(value) ? value : [value];
+        const formattedValues = values
+            .filter(amount => {
+                if (amount === null || amount === undefined || String(amount).trim() === '') return false;
+                const numericAmount = Number(amount);
+                return !Number.isFinite(numericAmount) || numericAmount > 0;
+            })
+            .map(amount => formatSagePrice(amount, additionalCharges.currency) || String(amount));
+        if (formattedValues.length === 0) return;
+
+        const code = chargeCodes[key];
+        const codeText = code !== null && code !== undefined && String(code).trim()
+            ? `(${escapeProductDetailHtml(code)})`
+            : '';
+        items.push(`${label} : ${formattedValues.map(escapeProductDetailHtml).join(', ')}${codeText}`);
+    });
+
+    if (items.length === 0) return '';
+    return `Frais additionnels (admin) : ${items.join('; ')}`;
 }
 
 function displayProductDetails(product, container, similarProducts = []) {
@@ -1967,7 +2050,7 @@ function updateSelectedPersonalizationOption(e) {
                 
                 <p>Nous utiliserons vos logos pour créer une épreuve visuelles</p>
                 
-                <strong style="margin-bottom:-10px;">Dites-nous en plus !</strong>
+                <strong style="margin-bottom:-10px;">Dites-nous en plus !
                 <textarea pvalue="notes" placeholder="(ex : emplacements des logos, couleurs, grandeurs, etc.)"></textarea>`;
             
         }
