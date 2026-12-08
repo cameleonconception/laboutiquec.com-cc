@@ -1856,14 +1856,18 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
     echo $response;
     exit;
 }
-public function getSageProductDetailsBySpc($spc)
+public function getSageProductDetailsBySpc($spc, $returnData = false)
 {
-    // Définir l'en-tête JSON immédiatement
-    header('Content-Type: application/json; charset=utf-8');
+    if (!$returnData) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
 
     try {
         $spc = trim((string)$spc);
         if ($spc === '') {
+            if ($returnData) {
+                throw new \InvalidArgumentException('Paramètre SPC manquant ou invalide');
+            }
             http_response_code(400);
             echo json_encode(['success' => false, 'error' => 'Paramètre SPC manquant ou invalide']);
             exit;
@@ -1916,12 +1920,18 @@ public function getSageProductDetailsBySpc($spc)
         curl_close($lookupHandle);
 
         if ($lookupError) {
+            if ($returnData) {
+                throw new \RuntimeException('Erreur cURL lors de la recherche du SPC : ' . $lookupError);
+            }
             http_response_code(500);
             echo json_encode(['success' => false, 'error' => 'Erreur cURL lors de la recherche du SPC : ' . $lookupError]);
             exit;
         }
 
         if ($lookupHttpCode !== 200) {
+            if ($returnData) {
+                throw new \RuntimeException("Erreur API Sage lors de la recherche du SPC (HTTP $lookupHttpCode)");
+            }
             http_response_code($lookupHttpCode);
             echo json_encode(['success' => false, 'error' => "Erreur API Sage lors de la recherche du SPC (HTTP $lookupHttpCode)"]);
             exit;
@@ -1929,6 +1939,9 @@ public function getSageProductDetailsBySpc($spc)
 
         $lookupData = json_decode($lookupResponse, true);
         if (!is_array($lookupData) || !isset($lookupData['products']) || !is_array($lookupData['products'])) {
+            if ($returnData) {
+                throw new \RuntimeException('Réponse Sage invalide lors de la recherche du SPC');
+            }
             http_response_code(502);
             echo json_encode(['success' => false, 'error' => 'Réponse Sage invalide lors de la recherche du SPC']);
             exit;
@@ -1946,6 +1959,9 @@ public function getSageProductDetailsBySpc($spc)
         }
 
         if ($eid === null || $eid === '') {
+            if ($returnData) {
+                throw new \RuntimeException('Aucun produit Sage ne correspond à ce SPC');
+            }
             http_response_code(404);
             echo json_encode(['success' => false, 'error' => 'Aucun produit Sage ne correspond à ce SPC']);
             exit;
@@ -1977,12 +1993,18 @@ public function getSageProductDetailsBySpc($spc)
         curl_close($ch);
 
         if ($error) {
+            if ($returnData) {
+                throw new \RuntimeException('Erreur cURL : ' . $error);
+            }
             http_response_code(500);
             echo json_encode(['success' => false, 'error' => 'Erreur cURL : ' . $error]);
             exit;
         }
 
         if ($httpCode !== 200) {
+            if ($returnData) {
+                throw new \RuntimeException("Erreur API Sage (HTTP $httpCode)");
+            }
             http_response_code($httpCode);
             echo json_encode(['success' => false, 'error' => "Erreur API Sage (HTTP $httpCode)"]);
             exit;
@@ -1991,6 +2013,9 @@ public function getSageProductDetailsBySpc($spc)
         // Décoder la réponse JSON de Sage
         $responseData = json_decode($response, true);
         if (!is_array($responseData) || !isset($responseData['product']) || !is_array($responseData['product'])) {
+            if ($returnData) {
+                throw new \RuntimeException('Réponse Sage invalide lors du chargement du produit');
+            }
             http_response_code(502);
             echo json_encode(['success' => false, 'error' => 'Réponse Sage invalide lors du chargement du produit']);
             exit;
@@ -2133,13 +2158,21 @@ public function getSageProductDetailsBySpc($spc)
             }
         }
 
-        echo json_encode([
+        $result = [
             'success' => true,
             'product' => $safeProduct
-        ]);
+        ];
+        if ($returnData) {
+            return $result;
+        }
+
+        echo json_encode($result);
         exit;
 
     } catch (\Throwable $e) {
+        if ($returnData) {
+            throw $e;
+        }
         http_response_code(500);
         echo json_encode([
             'success' => false, 
@@ -2147,6 +2180,58 @@ public function getSageProductDetailsBySpc($spc)
         ]);
         exit;
     }
+}
+
+public function getPublicProductMetadata($pid, $sku)
+{
+    if ($pid === null && (!is_string($sku) || trim($sku) === '')) {
+        return null;
+    }
+
+    $dbConnection = new Connection();
+    $pdo = $dbConnection->getPDO();
+
+    if ($pid !== null) {
+        $stmt = $pdo->prepare('SELECT sku, name, description, imgNames FROM products WHERE id = ? AND active = 1');
+        $stmt->execute([(int)$pid]);
+    } else {
+        $stmt = $pdo->prepare('SELECT sku, name, description, imgNames FROM products WHERE sku = ? AND active = 1');
+        $stmt->execute([trim($sku)]);
+    }
+
+    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$product) {
+        return null;
+    }
+
+    $description = '';
+    if (!empty($product['description'])) {
+        $decodedDescription = base64_decode($product['description'], true);
+        $description = $decodedDescription !== false ? $decodedDescription : $product['description'];
+    }
+    $description = trim(preg_replace('/\s+/', ' ', strip_tags((string)$description)));
+
+    $imageNames = json_decode((string)($product['imgNames'] ?? ''), true);
+    if (!is_array($imageNames)) {
+        $imageNames = [];
+    }
+    $thumbnail = null;
+    foreach ($imageNames as $imageName) {
+        if (is_string($imageName) && strpos($imageName, 'thumbnail-1') !== false) {
+            $thumbnail = $imageName;
+            break;
+        }
+    }
+    if ($thumbnail === null && isset($imageNames[0]) && is_string($imageNames[0])) {
+        $thumbnail = $imageNames[0];
+    }
+
+    return [
+        'sku' => (string)$product['sku'],
+        'name' => (string)$product['name'],
+        'description' => $description,
+        'image' => $thumbnail
+    ];
 }
 
 public function generateGoogleMerchantXML() {

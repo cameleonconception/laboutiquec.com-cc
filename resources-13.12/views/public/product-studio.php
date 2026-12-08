@@ -1,10 +1,52 @@
 <?php
     require_once('classes/Layouts/Header.php');
+    require_once('classes/API/Products.php');
 
     $HEADER = new Header();
     $HEADER->setLanguage('fr');
-    $HEADER->setTitle('Studio');
-    $HEADER->setDescription('Description');
+    $HEADER->setTitle('Studio | La Boutique C');
+    $HEADER->setDescription('Personnalisez votre produit chez La Boutique C de Caméléon conception.');
+
+    $host = $_SERVER['HTTP_HOST'] ?? '';
+    $requestUri = $_SERVER['REQUEST_URI'] ?? '';
+    $requestPath = parse_url($requestUri, PHP_URL_PATH) ?: '/';
+    if ($host !== '' && $requestUri !== '') {
+        $HEADER->setCanonicalUrl('https://' . $host . $requestUri);
+    }
+
+    $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+    $isSocialCrawler = preg_match('/facebookexternalhit|facebot|twitterbot|linkedinbot|slackbot|discordbot|whatsapp|telegrambot/i', $userAgent) === 1;
+    $pidRaw = isset($_GET['pid']) ? trim((string)$_GET['pid']) : '';
+    $pid = ($pidRaw !== '' && filter_var($pidRaw, FILTER_VALIDATE_INT) !== false) ? (int)$pidRaw : null;
+    $sku = isset($_GET['sku']) ? trim((string)$_GET['sku']) : '';
+    if (($pid !== null || $sku !== '') && $isSocialCrawler) {
+        try {
+            $productMetadata = (new Products())->getPublicProductMetadata($pid, $sku);
+            if ($productMetadata !== null && trim($productMetadata['name']) !== '') {
+                $productName = trim($productMetadata['name']);
+                $HEADER->setTitle($productName . ' | La Boutique C');
+
+                $description = $productMetadata['description'];
+                if ($description === '') {
+                    $description = 'Découvrez ' . $productName . ' chez La Boutique C de Caméléon conception.';
+                }
+                $HEADER->setDescription(substr($description, 0, 300));
+
+                if (!empty($productMetadata['image'])) {
+                    $appBasePath = rtrim(dirname(dirname($requestPath)), '/');
+                    $imagePath = $appBasePath . '/static-resources/products/'
+                        . rawurlencode($productMetadata['sku']) . '/'
+                        . rawurlencode($productMetadata['image']);
+                    if ($host !== '') {
+                        $HEADER->setImage('https://' . $host . $imagePath);
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('Impossible de préparer les métadonnées de partage du produit Studio : ' . $e->getMessage());
+        }
+    }
+
     $HEADER->addJsFile('/api/GET/product-studio.js');
     $HEADER->addJsFile('/api/POST/add-product-to-cart.js');
 

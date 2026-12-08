@@ -6,6 +6,8 @@ class Header{
     private $language;
     private $title;
     private $description;
+    private $image;
+    private $canonicalUrl;
     private $noIndex;
 
     private $cssFiles = [];
@@ -35,6 +37,21 @@ class Header{
         }
         $this->description = $description;
     }
+
+    public function setImage($image){
+        if(!is_string($image)){
+            throw new InvalidArgumentException('Le chemin de l’image doit être une chaîne de caractères.');
+        }
+        $this->image = $image;
+    }
+
+    public function setCanonicalUrl($canonicalUrl){
+        if(!is_string($canonicalUrl)){
+            throw new InvalidArgumentException('L’URL canonique doit être une chaîne de caractères.');
+        }
+        $this->canonicalUrl = $canonicalUrl;
+    }
+
     public function addCssFile($cssFile){
         if(!is_string($cssFile)){
             throw new InvalidArgumentException('Le chemin du fichier CSS doit être une chaîne de caractères.');
@@ -59,6 +76,14 @@ class Header{
 
     public function getDescription(){
         return $this->description;
+    }
+
+    public function getImage(){
+        return $this->image;
+    }
+
+    public function getCanonicalUrl(){
+        return $this->canonicalUrl;
     }
     
     public function getNoIndex(){
