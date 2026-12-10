@@ -177,21 +177,20 @@ function decodeBase64UTF8(base64String) {
 // ----------------------------------------------------------------------
 
 async function translateSageProductTexts(texts) {
-    const response = await fetch('./../api/POST/translateSageProductTexts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ texts })
+    return requestSageTextTranslations(texts, './../api/POST/translateSageProductTexts');
+}
+
+async function translateSageColorOptions(colorSelect) {
+    const options = Array.from(colorSelect.options).filter(option => option.value);
+    const translations = await translateSageColors(
+        options.map(option => option.value),
+        './../api/POST/translateSageProductTexts'
+    );
+    options.forEach(option => {
+        if (translations.has(option.value)) {
+            option.textContent = translations.get(option.value);
+        }
     });
-    const data = await response.json();
-
-    if (!response.ok || !data?.success) {
-        throw new Error(data?.error || `La traduction des détails a échoué (HTTP ${response.status}).`);
-    }
-    if (!Array.isArray(data.translations) || data.translations.length !== texts.length) {
-        throw new Error('La réponse de traduction des détails est invalide.');
-    }
-
-    return data.translations;
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -292,6 +291,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // --------------------------------------------------
 
                 displayProductDetails(product, productContainer);
+                translateSageColorOptions(document.getElementById('color-select'));
                 loadSimilarSageProducts(productContainer, similarProductSource);
                 window.dispatchEvent(new CustomEvent('sageProductLoaded', { detail: data }));
 
@@ -930,7 +930,7 @@ function displayProductDetails(product, container) {
                 <div id="dynamic-controls-block" style="opacity: 0;">
                     <select id="color-select" class="product-colors">
                         <option value="">Choisir une couleur</option>
-                        ${product.colors ? product.colors.map(color => `<option value="${color}">${color}</option>`).join('') : ''}
+                        ${product.colors ? product.colors.map(color => `<option value="${escapeProductDetailHtml(color)}">${escapeProductDetailHtml(color)}</option>`).join('') : ''}
                     </select>
                     <select id='personalization-select' style='display:none;'>
                         <option value=''>Choisir une option de personnalisation</option>

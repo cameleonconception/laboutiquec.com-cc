@@ -74,6 +74,7 @@
         }
     }
 
+    $HEADER->addJsFile('/api/GET/sage-color-translation.js');
     $HEADER->addJsFile('/api/GET/product-description.js');
     $HEADER->addJsFile('/api/GET/product-details.js');
     $HEADER->addJsFile('/api/POST/add-product-to-cart.js');

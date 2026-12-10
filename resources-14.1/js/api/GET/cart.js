@@ -4,6 +4,28 @@ document.addEventListener('DOMContentLoaded', function() {
 
 let ssl_amount = 0;
 
+async function translateCartColors(products, containers) {
+    const labels = [];
+    products.forEach((product, index) => {
+        const label = containers[index]?.querySelector('.cart-color-label');
+        if (!label) return;
+        label.textContent = product.color;
+        if (Object.prototype.hasOwnProperty.call(product, 'imgUrl') && product.color) {
+            labels.push({ label, color: product.color });
+        }
+    });
+
+    const translations = await translateSageColors(
+        labels.map(item => item.color),
+        './api/POST/translateSageProductTexts'
+    );
+    labels.forEach(({ label, color }) => {
+        if (label.isConnected && translations.has(color)) {
+            label.textContent = translations.get(color);
+        }
+    });
+}
+
 /**
  * Mise à jour de l'affichage d'un produit spécifique (utilisé après modification)
  */
@@ -84,7 +106,7 @@ function updateCartItemDisplay(pid, color, personalizationValue, personalization
         oldContainer.innerHTML = `
                     <summary onclick="toggleDetails(event)">
                         <div class="quickInfoSummary">
-                        <span>${shortName} (${product.sku}) - ${product.color}</span>
+                        <span>${shortName} (${cartProduct.sku}) - <span class="cart-color-label"></span></span>
                         <span>${isPersonnalized}</span>
                         </div>
                         <span Style="display:none;">${totalProductPrice.toFixed(2)} $</span>
@@ -108,6 +130,7 @@ function updateCartItemDisplay(pid, color, personalizationValue, personalization
         oldContainer.classList.remove('active');
         const details = oldContainer.querySelector('.editableSizesContainer');
         if (details) details.style.display = 'none';
+        translateCartColors([cartProduct], [oldContainer]);
     }
     updateCartTotals();
 }
@@ -262,7 +285,7 @@ function getCart() {
                 <div class="cart-product-container" data-pid="${product.id}" data-sku="${product.sku}" data-color="${product.color}" data-design-signature="${product.designSignature || 'null'}"> 
                     <summary onclick="toggleDetails(event)">
                         <div class="quickInfoSummary">
-                        <span>${shortName} (${product.sku}) - ${product.color}</span>
+                        <span>${shortName} (${product.sku}) - <span class="cart-color-label"></span></span>
                         <span>${isPersonnalized}</span>
                         </div>
                         <span Style="display:none;">${totalProductPrice.toFixed(2)} $</span>
@@ -283,6 +306,7 @@ function getCart() {
         });
 
         cartContainer.innerHTML = productHtml;
+        translateCartColors(products, cartContainer.querySelectorAll('.cart-product-container'));
         updateCartTotals(); 
 
     } catch (e) {

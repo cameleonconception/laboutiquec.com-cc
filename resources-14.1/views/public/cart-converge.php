@@ -5,6 +5,7 @@ $HEADER = new Header();
 $HEADER->setLanguage(language: 'fr');
 $HEADER->setTitle('Panier');
 $HEADER->setDescription('Description');
+$HEADER->addJsFile("/api/GET/sage-color-translation.js");
 $HEADER->addJsFile("/api/GET/cart.js");
 if ($logged) {
     $HEADER->addJsFile("/api/GET/user-info-for-payment.js");
