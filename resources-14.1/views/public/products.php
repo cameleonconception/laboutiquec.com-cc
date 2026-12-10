@@ -73,11 +73,6 @@
         <div id="ownedCategory"></div>
 
         <div id="products-container"></div>
-        <?php
-            if($logged && $admin){
-                echo `<button id='addPoductBtn'>+</button>`;
-            }
-        ?>
     </section>
 </main>
 
