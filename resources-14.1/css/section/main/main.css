@@ -2361,7 +2361,7 @@ color: var(--primary-color);
 .similar-scroll-content{
     display: flex;
     gap: 30px;
-    padding:0;
+    padding:0 0 10px;
 }
 
 .similar-item{
