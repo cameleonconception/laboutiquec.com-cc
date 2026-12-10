@@ -484,7 +484,9 @@ height:fit-content;
 /* Colonne Image (Gauche) */
 .skeleton-image-side {
     flex: 1;
-    height: 500px;
+    align-self: flex-start;
+    min-width: 0;
+    aspect-ratio: 504 / 549;
     background: #eee;
     border-radius: 10px;
 }
@@ -525,14 +527,14 @@ height:fit-content;
     background: #f6f7f8;
     background-image: linear-gradient(to right, #f6f7f8 0%, #edeef1 20%, #f6f7f8 40%, #f6f7f8 100%);
     background-repeat: no-repeat;
-    background-size: 800px 104px;
+    background-size: 650px 104px;
     display: inline-block;
     position: relative;
     animation: shimmer 1.5s infinite linear;
-    border-radius: 8px;
     margin-bottom: 20px;
     width: 100%;
-    height: 300px; /* Ajustez selon la hauteur de vos cartes réelles */
+    aspect-ratio: 504 / 549;
+    align-self: start;
 }
 
 /* Cache l'image tant qu'elle n'est pas chargée */
@@ -616,10 +618,6 @@ height:fit-content;
 }
 
 @media screen and (max-width: 700px) {
-    .skeleton-card {
-        display: block; /* Prend toute la largeur de la colonne unique */
-        height: 400px; /* Tu peux augmenter la hauteur si tes images sont plus grandes en solo */
-    }
     #products-container{
         grid-template-columns: repeat(1, 1fr);
         grid-template-areas: "cartMessage";
@@ -705,7 +703,7 @@ height:fit-content;
     }
 
     .skeleton-image-side {
-        height: 350px; /* Réduit la hauteur de l'image pour les petits écrans */
+        flex: none;
         width: 100%;
     }
     
