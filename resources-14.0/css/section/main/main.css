@@ -2371,8 +2371,19 @@ color: var(--primary-color);
     gap:0px;
 }
 
-.similar-item:hover{
+.similar-item:hover img{
  filter:brightness(0.8);
+}
+
+a.similar-item:hover{
+    text-decoration:none;
+}
+
+.similar-product-name{
+    min-width:0;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
 }
 
 .similar-item span{

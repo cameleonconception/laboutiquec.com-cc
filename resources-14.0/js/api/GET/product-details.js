@@ -401,10 +401,19 @@ function updateProductImage(selectedColor) {
     if (!slideshowContainer) return; 
 
     const defaultImageUrl = '../static-resources/default/products/introuvable.webp';
-    const setImageFallback = (imageElement) => {
+    const baseImageUrl = formatImageUrl(product.imgUrl || defaultImageUrl);
+    const setImageFallback = (imageElement, fallbackUrl = defaultImageUrl) => {
         imageElement.onerror = () => {
-            imageElement.onerror = null;
-            imageElement.src = defaultImageUrl;
+            if (fallbackUrl !== defaultImageUrl) {
+                imageElement.onerror = () => {
+                    imageElement.onerror = null;
+                    imageElement.src = defaultImageUrl;
+                };
+                imageElement.src = fallbackUrl;
+            } else {
+                imageElement.onerror = null;
+                imageElement.src = defaultImageUrl;
+            }
         };
     };
 
@@ -413,12 +422,9 @@ function updateProductImage(selectedColor) {
 
     // Mode "Aucune couleur sélectionnée"
     if (!selectedColor || selectedColor === "") {
-        const rawImgUrl = product.imgUrl || defaultImageUrl;
-        const defaultImgUrl = formatImageUrl(rawImgUrl); // <--- AJOUT ICI
-        
         const imageElement = document.createElement('img');
         setImageFallback(imageElement);
-        imageElement.src = defaultImgUrl;
+        imageElement.src = baseImageUrl;
         imageElement.alt = `Image principale de ${product.name}`;
         imageElement.style.display = 'block';
         slideshowContainer.appendChild(imageElement);
@@ -477,13 +483,13 @@ function updateProductImage(selectedColor) {
         }
         
         if (!fallbackUrl) {
-            fallbackUrl = defaultImageUrl;
+            fallbackUrl = baseImageUrl;
         }
 
         fallbackUrl = formatImageUrl(fallbackUrl); // <--- AJOUT ICI
 
         const imageElement = document.createElement('img');
-        setImageFallback(imageElement);
+        setImageFallback(imageElement, fallbackUrl === baseImageUrl ? defaultImageUrl : baseImageUrl);
         imageElement.src = fallbackUrl;
         imageElement.alt = `Image du produit ${product.name} - ${selectedColor}`;
         imageElement.style.display = 'block';
@@ -496,7 +502,7 @@ function updateProductImage(selectedColor) {
             
             // 1. Image principale en grand
             const imageElement = document.createElement('img');
-            setImageFallback(imageElement);
+            setImageFallback(imageElement, baseImageUrl);
             imageElement.src = currentImageUrl;
             imageElement.alt = `Image du produit, couleur ${selectedColor} vue ${imgData.position}`;
             imageElement.style.display = (index === 0) ? 'block' : 'none'; 

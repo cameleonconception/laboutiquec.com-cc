@@ -306,10 +306,18 @@ function updateProductImage(selectedColor) {
     if (!slideshowContainer) return; 
 
     const defaultImageUrl = '../static-resources/default/products/introuvable.webp';
-    const setImageFallback = (imageElement) => {
+    const setImageFallback = (imageElement, fallbackUrl = defaultImageUrl) => {
         imageElement.onerror = () => {
-            imageElement.onerror = null;
-            imageElement.src = defaultImageUrl;
+            if (fallbackUrl !== defaultImageUrl) {
+                imageElement.onerror = () => {
+                    imageElement.onerror = null;
+                    imageElement.src = defaultImageUrl;
+                };
+                imageElement.src = fallbackUrl;
+            } else {
+                imageElement.onerror = null;
+                imageElement.src = defaultImageUrl;
+            }
         };
     };
 
@@ -334,8 +342,15 @@ function updateProductImage(selectedColor) {
     const isValidColor = selectedColor && product.colors && product.colors.includes(selectedColor);
     const targetPrefix = isValidColor ? selectedColor : 'thumbnail';
 
-    let matchingImages = imgNames
-        .map(name => parseImageFilename(name))
+    const parsedImages = imgNames.map(name => parseImageFilename(name));
+    const baseImage = parsedImages
+        .filter(img => img.prefix.toLowerCase() === 'thumbnail')
+        .sort((a, b) => a.position - b.position || a.timestamp - b.timestamp)[0];
+    const baseImageUrl = baseImage
+        ? `../static-resources/products/${product.sku}/${baseImage.fullName}`
+        : defaultImageUrl;
+
+    let matchingImages = parsedImages
         .filter(img => img.prefix.toLowerCase() === targetPrefix.toLowerCase());
 
     matchingImages.sort((a, b) => {
@@ -357,7 +372,8 @@ function updateProductImage(selectedColor) {
 
     if (uniqueImages.length === 0) {
         const imageElement = document.createElement('img');
-        imageElement.src = defaultImageUrl;
+        setImageFallback(imageElement);
+        imageElement.src = isValidColor ? baseImageUrl : defaultImageUrl;
         imageElement.alt = `Image du produit ${product.name}`;
         imageElement.style.display = 'block';
         slideshowContainer.appendChild(imageElement);
@@ -368,7 +384,7 @@ function updateProductImage(selectedColor) {
         
         // Image en grand
         const imageElement = document.createElement('img');
-        setImageFallback(imageElement);
+        setImageFallback(imageElement, isValidColor ? baseImageUrl : defaultImageUrl);
         imageElement.src = currentImageUrl;
         imageElement.alt = isValidColor 
             ? `Image du produit, couleur ${selectedColor} vue ${imgData.position}`
