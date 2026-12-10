@@ -2,6 +2,18 @@
     const manager = document.getElementById('product-catalog-manager');
     if (!manager) return;
 
+    const editButton = document.getElementById('superAdmin-editProductBtn');
+    const editOverlay = document.getElementById('sage-catalog-overlay');
+    if (editButton && editOverlay) {
+        const editIcon = editButton.querySelector('img');
+        editButton.addEventListener('click', () => {
+            const opening = editOverlay.style.display !== 'flex';
+            editOverlay.style.display = opening ? 'flex' : 'none';
+            editButton.setAttribute('aria-expanded', String(opening));
+            if (editIcon) editIcon.src = opening ? editIcon.dataset.closeIcon : editIcon.dataset.editIcon;
+        });
+    }
+
     const endpoint = './../api/superAdmin/POST/product-catalogs';
     const inProductForm = Boolean(manager.closest('#superAdmin-newProductForm'));
     let activeItem = null;
@@ -254,7 +266,7 @@
                 selectedCatalogIds = selectedCatalogIds.map(id => id === temporaryId ? Number(created.id) : id);
             });
             render();
-            setMessage('Catalogues enregistrés.');
+            window.location.reload();
         } catch (error) {
             setMessage(`Erreur : ${error.message}`, true);
         } finally {

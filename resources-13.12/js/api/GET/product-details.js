@@ -741,7 +741,7 @@ function buildSagePricingHtml(product) {
     if (rows.length === 0 && productDetails.length === 0 && !additionalCharges) return '';
 
     const pricingNote = rows.length > 0
-        ? 'Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.'
+        ? 'Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.<br>'
         : '';
     const noteContent = [pricingNote, ...productDetails, additionalCharges].filter(Boolean).join('<br>');
 

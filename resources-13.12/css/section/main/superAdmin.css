@@ -72,7 +72,8 @@
     padding: 40px 20px; 
 }
 
-#superAdmin-newProductForm {
+#superAdmin-newProductForm,
+#sage-product-catalog-form {
     position: relative;
     z-index: 101;
     width: 100%;

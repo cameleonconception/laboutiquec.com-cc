@@ -95,7 +95,19 @@
         <div id="product-details-container">
 
         </div>
-        <?php if ($admin): ?>
+        <?php if ($admin && $spc !== ''): ?>
+            <button type="button" id="superAdmin-editProductBtn" aria-label="Modifier les catalogues" aria-expanded="false">
+                <img class="icons" src="<?php echo $underLevelString; ?>static-resources/default/icons/black/filter-2.png"
+                     data-edit-icon="<?php echo $underLevelString; ?>static-resources/default/icons/black/filter-2.png"
+                     data-close-icon="<?php echo $underLevelString; ?>static-resources/default/icons/black/x.png" alt="">
+            </button>
+            <div class="fullBlurBg" id="sage-catalog-overlay">
+                <form id="sage-product-catalog-form" onsubmit="return false;">
+                    <div id="product-catalog-manager"></div>
+                    <button class="secondary" type="button" onclick="location.reload()">Annuler</button>
+                </form>
+            </div>
+        <?php elseif ($admin): ?>
             <div id="product-catalog-manager"></div>
         <?php endif; ?>
      </section>
