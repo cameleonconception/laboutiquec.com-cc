@@ -510,7 +510,8 @@ document.addEventListener("DOMContentLoaded", function () {
         (Array.isArray(data.catalogs) ? data.catalogs : []).forEach(catalog => {
           const selected = selectedCatalogIds.includes(String(catalog.id)) ? 'checked' : '';
           const adminLabel = Number(catalog.admin_only) === 1 ? ' (admin)' : '';
-          const label = catalog.name + adminLabel;
+          const hiddenLabel = !catalog.unlisted && Number(catalog.hidden_from_public) === 1 ? ' (Caché)' : '';
+          const label = catalog.name + adminLabel + hiddenLabel;
           if (catalog.unlisted) {
             catalogsHTML += `<input type="checkbox" data-type="catalogs" data-name="${escapeHTML(catalog.id)}"
               data-label="${escapeHTML(label)}" style="display:none" ${selected}>`;
