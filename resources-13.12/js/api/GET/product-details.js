@@ -222,6 +222,11 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(async data => {
             if (data && data.success) {
                 product = data.product;
+                const similarProductSource = {
+                    name: product.name,
+                    categories: Array.isArray(product.categories) ? [...product.categories] : [],
+                    spc: product.spc
+                };
 
                 const translationTargets = [];
                 if (typeof product.name === 'string' && product.name.trim()) {
@@ -286,7 +291,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 // --------------------------------------------------
 
-                displayProductDetails(product, productContainer, data.similarProducts || []);
+                displayProductDetails(product, productContainer);
+                loadSimilarSageProducts(productContainer, similarProductSource);
                 window.dispatchEvent(new CustomEvent('sageProductLoaded', { detail: data }));
 
                 if (selectedColorFromURL && product.colors && product.colors.includes(selectedColorFromURL)) {
@@ -471,7 +477,7 @@ function updateProductImage(selectedColor) {
         }
         
         if (!fallbackUrl) {
-            fallbackUrl = product.imgUrl || defaultImageUrl;
+            fallbackUrl = defaultImageUrl;
         }
 
         fallbackUrl = formatImageUrl(fallbackUrl); // <--- AJOUT ICI
@@ -795,7 +801,107 @@ function buildSageAdditionalChargesHtml(adminDetails) {
     return `Frais additionnels (admin) : ${items.join('; ')}`;
 }
 
-function displayProductDetails(product, container, similarProducts = []) {
+async function loadSimilarSageProducts(container, source) {
+    const category = source.categories.find(value => typeof value === 'string' && value.trim());
+    if (!category) return;
+
+    const section = container.querySelector('#similarProductsContainer');
+    const list = section.querySelector('.similar-scroll-content');
+    const params = new URLSearchParams({
+        categories: category,
+        recommendations: '1',
+        searchFilters: JSON.stringify({ startNum: 1, maxRecs: 100, maxTotalItems: 100 })
+    });
+
+    try {
+        const response = await fetch('./../api/GET/sageProducts?' + params.toString());
+        const data = await response.json();
+        if (!response.ok || !data?.ok || !Array.isArray(data.products)) {
+            throw new Error(data?.error || data?.errMsg || data?.searchResponseMsg || `Recherche Sage invalide (HTTP ${response.status}).`);
+        }
+
+        const words = value => new Set((typeof value === 'string' ? value : '')
+            .toLocaleLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .match(/[\p{L}\p{N}]{3,}/gu) || []);
+        const sourceWords = words(source.name);
+        const seen = new Set([String(source.spc || '').trim().toUpperCase()]);
+        const candidates = [];
+        data.products.forEach(item => {
+            const spc = typeof item.spc === 'string' ? item.spc.trim() : '';
+            const key = spc.toUpperCase();
+            if (!spc || seen.has(key)) return;
+            seen.add(key);
+            const itemWords = words(item.name);
+            const score = [...sourceWords].filter(word => itemWords.has(word)).length;
+            candidates.push({ item, spc, score });
+        });
+        candidates.sort((a, b) => b.score - a.score);
+        const selected = candidates.slice(0, 20);
+        if (!selected.length) return;
+
+        const names = [];
+        const headings = [];
+        selected.forEach(({ item, spc }) => {
+            const card = document.createElement('a');
+            card.className = 'similar-item';
+            card.href = `./details?spc=${encodeURIComponent(spc)}`;
+
+            const image = document.createElement('img');
+            image.src = typeof item.thumbPic === 'string' && item.thumbPic
+                ? formatImageUrl(item.thumbPic)
+                : '../static-resources/default/products/introuvable.webp';
+            image.alt = typeof item.name === 'string' ? item.name : '';
+            image.loading = 'lazy';
+            image.style.cssText = 'width:100%;height:auto;margin-bottom:5px;border-radius:6px;';
+            image.addEventListener('error', () => {
+                image.src = '../static-resources/default/products/introuvable.webp';
+            }, { once: true });
+
+            const name = document.createElement('span');
+            name.className = 'similar-product-name';
+            name.textContent = typeof item.name === 'string' && item.name.trim() ? item.name : 'Nom inconnu';
+            const code = document.createElement('span');
+            code.className = 'similar-product-sku light';
+            code.textContent = spc;
+            card.append(image, name, code);
+            list.appendChild(card);
+            names.push(name.textContent);
+            headings.push(name);
+        });
+        section.style.display = '';
+
+        try {
+            const translationResponse = await fetch('./../api/POST/translateSageProductNames', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ names })
+            });
+            const translations = await translationResponse.json();
+            if (!translationResponse.ok || !translations?.success
+                || !Array.isArray(translations.translations)
+                || translations.translations.length !== names.length
+                || translations.translations.some(name => typeof name !== 'string')) {
+                throw new Error(translations?.error || 'Réponse de traduction invalide.');
+            }
+            headings.forEach((heading, index) => {
+                heading.textContent = translations.translations[index];
+            });
+        } catch (error) {
+            console.error('Erreur de traduction des produits similaires Sage :', error);
+        }
+    } catch (error) {
+        console.error('Erreur de chargement des produits similaires Sage :', error);
+        const message = document.createElement('p');
+        message.className = 'products-load-error';
+        message.textContent = 'Impossible de charger les produits similaires.';
+        list.appendChild(message);
+        section.style.display = '';
+    }
+}
+
+function displayProductDetails(product, container) {
     document.title = product.name;
     let activeHtml = product.active == 0 ? 'notActive' : '';
 
@@ -845,28 +951,11 @@ function displayProductDetails(product, container, similarProducts = []) {
                     <div id="technicalInfo">
                         <p class="light">Les prix varient en fonction du nombre d'articles total de votre commande ainsi que de la grandeur des logos.</p>
                         <p class="light">Des questions ou souhaitez vérifier l'inventaire ? <a href="https://cameleonconception.com/contact">Contactez-nous</a></p>
-                        <div>
                         </div>
                     </div> 
-                    <div id="similarProductsContainer">
+                    <div id="similarProductsContainer" style="display:none;">
                         <div id="similarScrollContainer" class="similar-scroll-container">
-                            <div class="similar-scroll-content">
-                                ${similarProducts.map(prod => {
-                                    let targetImg = '';
-                                    if (prod.imgNames && prod.imgNames.length > 0) {
-                                        const thumbImg = prod.imgNames.find(img => img.includes('thumbnail-1'));
-                                        targetImg = thumbImg ? thumbImg : prod.imgNames[0];
-                                    }
-                                    const rawImgSrc = targetImg ? `../static-resources/products/${prod.sku}/${targetImg}` : '../static-resources/default/products/introuvable.webp';
-                                    return `
-                                        <div class="similar-item" style="cursor: pointer;" onclick="window.location.href='./studio?sku=${prod.sku}'">
-                                            <img src="${rawImgSrc}" alt="${prod.name}" style="width: 100%; height: auto; margin-bottom:5px; border-radius: 6px;" onerror="this.onerror=null; this.src='../static-resources/default/products/introuvable.webp';" />
-                                            <span class="similar-product-name">${prod.name}</span>
-                                            <span class="similar-product-sku light">${prod.sku}</span>
-                                        </div>
-                                    `;
-                                }).join('')}
-                            </div>
+                            <div class="similar-scroll-content"></div>
                         </div>
                     </div>
             </div>
@@ -952,9 +1041,9 @@ function displayProductDetails(product, container, similarProducts = []) {
 
 if (product.colors && product.colors.length > 0) {
     product.colors.forEach(color => {
-        const rawUrl = (product.colorImages && product.colorImages[color]) 
-            ? product.colorImages[color] 
-            : (product.imgUrl || '../static-resources/default/products/introuvable-point-interogation.webp');
+        const rawUrl = (product.colorImages && product.colorImages[color])
+            ? product.colorImages[color]
+            : '../static-resources/default/products/introuvable-point-interogation.webp';
         
         const imgUrl = formatImageUrl(rawUrl, 300); // <--- AJOUT ICI
 

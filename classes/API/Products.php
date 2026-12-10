@@ -1604,7 +1604,7 @@ private function getCadToUsdRate(): float
     return (float)$rateData['rate'];
 }
 
-public function getSageProducts($page = 1, $query = '', $categories = [], $themes = [], $colors = [], $filters = [], $catalogId = null)
+public function getSageProducts($page = 1, $query = '', $categories = [], $themes = [], $colors = [], $filters = [], $catalogId = null, bool $logUsage = true)
 {
     $catalogIds = (new ProductCatalogs())->parseVisibleCatalogIds($catalogId);
 
@@ -1765,7 +1765,7 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         $data['ref'] = $filters['ref'];
     }
 
-    if (!$usedMostPopularSearch && (
+    if ($logUsage && !$usedMostPopularSearch && (
         $categoriesList !== []
         || $themesList !== []
         || $colorsList !== []
@@ -2131,7 +2131,7 @@ public function getSageProductDetailsBySpc($spc, $returnData = false)
         $description = $product['description'] ?? '';
         // Récupérer les chaînes
         $colorsString = $product['colors'] ?? '';
-        $categoriesString = $product['categories'] ?? '';
+        $categoriesString = $product['categories'] ?? $product['category'] ?? '';
 
         // Traduction et conversion sécurisée
         $translatedColors = !empty($colorsString) ? $colorsString : '';

@@ -588,13 +588,11 @@ function displayProductDetails(product, container, similarProducts) {
                         <p style="margin:-15px 0 -10px;">---</p>
                         <p class="light">Les prix varient en fonction du nombre d'articles total de votre commande ainsi que de la grandeur des logos.</p>
                         <p class="light">Des questions ou souhaitez vérifier l'inventaire ? <a href="https://cameleonconception.com/contact">Contactez-nous</a></p>
-                        <div>
-                     </div>
                     </div> 
 <div id="similarProductsContainer">
     <div id="similarScrollContainer" class="similar-scroll-container">
         <div class="similar-scroll-content">
-            ${similarProducts.map(prod => {
+            ${similarProducts.slice(0, 20).map(prod => {
                 let targetImg = '';
 
                 if (prod.imgNames && prod.imgNames.length > 0) {

@@ -29,10 +29,11 @@ if (isset($_GET['searchFilters']) && $_GET['searchFilters'] !== '') {
     $searchFilters = $decodedFilters;
 }
 $catalogId = isset($_GET['catalogId']) ? trim((string)$_GET['catalogId']) : null;
+$logUsage = !isset($_GET['recommendations']) || $_GET['recommendations'] !== '1';
 
 $product = new Products;
 try {
-    $product->getSageProducts($page, $query, $categories, $themes, $colors, $searchFilters, $catalogId);
+    $product->getSageProducts($page, $query, $categories, $themes, $colors, $searchFilters, $catalogId, $logUsage);
 } catch (InvalidArgumentException $e) {
     http_response_code(400);
     header('Content-Type: application/json; charset=utf-8');

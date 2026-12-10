@@ -155,7 +155,7 @@ main.homePage .welcomeContainer{
         left: 0 !important;
         padding:30px 20px !important;
         border-radius: 0px !important; 
-        max-height: 50vh !important; /* Permet le scroll sur tout l'écran mobile */
+        max-height: 500px !important; /* Permet le scroll sur tout l'écran mobile */
         overflow-y: auto !important;
 
     }
