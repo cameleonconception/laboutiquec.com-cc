@@ -245,6 +245,51 @@ function showScreenPrintDetails(status) { toggleDisplay('#screenPrintDetailsLabe
 
 // --- GESTION DES IMAGES SERVEUR (EXISTANTES) ---
 
+function createImageItem(imageName, imageUrl, actions, isNew = false) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `existing-image-item${isNew ? ' new-image-item' : ''}`;
+
+    const placeholder = document.createElement('div');
+    placeholder.className = 'image-item-placeholder';
+    const overlay = document.createElement('div');
+    overlay.className = 'img-overlay-actions';
+
+    const view = document.createElement('a');
+    view.href = imageUrl;
+    view.target = '_blank';
+    view.rel = 'noopener noreferrer';
+    view.title = "Voir l'image";
+    view.setAttribute('aria-label', `Voir ${imageName}`);
+    view.textContent = 'Voir';
+    if (isNew) view.dataset.objectUrl = imageUrl;
+    overlay.appendChild(view);
+
+    [
+        ['Renommer', 'filter-2.png', actions.rename],
+        ['Dupliquer', 'copy.png', actions.duplicate],
+        ['Supprimer', 'x.png', actions.remove]
+    ].forEach(([label, iconName, action]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = label;
+        button.setAttribute('aria-label', `${label} ${imageName}`);
+        const icon = document.createElement('img');
+        icon.className = 'icons';
+        icon.src = `../static-resources/default/icons/white/${iconName}`;
+        icon.alt = '';
+        button.appendChild(icon);
+        button.addEventListener('click', () => action(button));
+        overlay.appendChild(button);
+    });
+
+    const name = document.createElement('span');
+    name.className = 'image-item-name';
+    name.title = imageName;
+    name.textContent = imageName;
+    wrapper.append(placeholder, overlay, name);
+    return wrapper;
+}
+
 /**
  * Affiche la liste des images déjà présentes sur le serveur avec overlay d'actions au survol.
  */
@@ -261,37 +306,15 @@ function displayExistingImages(form, sku) {
     }
     previewContainer.innerHTML = ''; 
 
-    const cacheBuster = new Date().getTime();
-
     existingImageNames.forEach(imageName => {
         const cleanPath = `../static-resources/products/${sku}/${imageName}`;
-        const imgSrcWithCache = `${cleanPath}?v=${cacheBuster}`;
-
-        const wrapper = document.createElement('div');
-        wrapper.className = 'existing-image-item';
+        const imageUrl = `../static-resources/products/${encodeURIComponent(sku)}/${encodeURIComponent(imageName)}`;
+        const wrapper = createImageItem(imageName, imageUrl, {
+            rename: () => promptRenameServerImage(imageName),
+            duplicate: () => duplicateServerImage(imageName),
+            remove: button => deleteServerImage(cleanPath, button)
+        });
         wrapper.setAttribute('data-filename', imageName);
-        wrapper.style.cssText = "position:relative; display:inline-block; width:80px; text-align:center; overflow:hidden; border-radius:4px;";
-
-        wrapper.innerHTML = `
-            <img src="${imgSrcWithCache}" 
-                loading="lazy" 
-                decoding="async" 
-                style="width:80px; height:80px; object-fit:cover; border-radius:4px; border:1px solid #ccc; display:block;" 
-                title="${imageName}">
-            <div class="img-overlay-actions">
-                <button type="button" title="Renommer" onclick="promptRenameServerImage('${imageName}')">
-                    <img class='icons' src='../static-resources/default/icons/white/filter-2.png'>
-                </button>
-                <button type="button" title="Dupliquer" onclick="duplicateServerImage('${imageName}')">
-                    <img class='icons' src='../static-resources/default/icons/white/copy.png'>
-                </button>
-                <button type="button" title="Supprimer" onclick="deleteServerImage('${cleanPath}', this)">
-                    <img class='icons' src='../static-resources/default/icons/white/x.png'>
-                </button>
-            </div>
-            <span style="font-size:9px; word-break:break-all; display:block; margin-top:2px;">${imageName}</span>
-        `;
-
         previewContainer.appendChild(wrapper);
     });
 }
@@ -317,7 +340,7 @@ async function duplicateServerImage(imageName) {
     const newFileName = `${cleanBaseName}-${Date.now()}${ext}`;
 
     try {
-        const imagePath = `../static-resources/products/${product.sku}/${imageName}`;
+        const imagePath = `../static-resources/products/${encodeURIComponent(product.sku)}/${encodeURIComponent(imageName)}`;
         const response = await fetch(imagePath);
         if (!response.ok) throw new Error("Impossible de charger l'image source.");
 
@@ -413,7 +436,10 @@ function previewSelectedImages(input) {
         input.after(previewContainer);
     }
 
-    previewContainer.innerHTML = ''; 
+    previewContainer.querySelectorAll('[data-object-url]').forEach(link => {
+        URL.revokeObjectURL(link.dataset.objectUrl);
+    });
+    previewContainer.innerHTML = '';
 
     if (input.files && input.files.length > 0) {
         const dataTransfer = new DataTransfer();
@@ -436,30 +462,12 @@ function previewSelectedImages(input) {
             const renamedFile = new File([file], newFileName, { type: file.type });
             dataTransfer.items.add(renamedFile);
 
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'existing-image-item new-image-item';
-                wrapper.style.cssText = "position:relative; display:inline-block; width:80px; text-align:center; overflow:hidden; border-radius:4px;";
-
-                wrapper.innerHTML = `
-                    <img src="${e.target.result}" style="width:80px; height:80px; object-fit:cover; border-radius:4px; border:2px solid #4CAF50; display:block;" title="${renamedFile.name}">
-                    <div class="img-overlay-actions">
-                        <button type="button" title="Renommer" onclick="promptRenameNewImage(${index})">
-                            <img class='icons' src='../static-resources/default/icons/white/filter-2.png'>
-                        </button>
-                        <button type="button" title="Dupliquer" onclick="duplicateNewImage(${index})">
-                            <img class='icons' src='../static-resources/default/icons/white/copy.png'>
-                        </button>
-                        <button type="button" title="Supprimer" onclick="removeNewImage(${index})">
-                            <img class='icons' src='../static-resources/default/icons/white/x.png'>
-                        </button>
-                    </div>
-                    <span style="font-size:9px; word-break:break-all; display:block; margin-top:2px;">${renamedFile.name}</span>
-                `;
-                previewContainer.appendChild(wrapper);
-            };
-            reader.readAsDataURL(renamedFile);
+            const imageUrl = URL.createObjectURL(renamedFile);
+            previewContainer.appendChild(createImageItem(renamedFile.name, imageUrl, {
+                rename: () => promptRenameNewImage(index),
+                duplicate: () => duplicateNewImage(index),
+                remove: () => removeNewImage(index)
+            }, true));
         });
 
         input.files = dataTransfer.files;
