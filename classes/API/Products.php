@@ -6,6 +6,7 @@ ini_set('error_log', __DIR__ . '/logs/php_errors.log');
 
 require_once('classes/Database/Connection.php');
 require_once('classes/API/Profile.php');
+require_once('classes/API/ProductCatalogs.php');
 
 
 require ('vendor/autoload.php');
@@ -257,7 +258,7 @@ class Products
             return ['success' => false, 'message' => 'Erreur : ' . $e->getMessage()];
         }
     }
-public function getProducts($page, $query, $categories, $colors, $themes = []) {
+public function getProducts($page, $query, $categories, $colors, $themes = [], $catalogId = null) {
     $profile = new Profile();
     $userId = $profile->getUserInfo_id();
     
@@ -275,6 +276,27 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
         $whereClauses[] = "P.active IN (0, 1)";
     } else {
         $whereClauses[] = "P.active = 1";
+    }
+
+    try {
+        $catalogIds = (new ProductCatalogs())->parseVisibleCatalogIds($catalogId, $pdo);
+    } catch (InvalidArgumentException $e) {
+        http_response_code(400);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        exit;
+    } catch (UnexpectedValueException $e) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        exit;
+    }
+    if ($catalogIds !== []) {
+        $catalogPlaceholders = implode(',', array_fill(0, count($catalogIds), '?'));
+        $whereClauses[] = "P.id IN (
+            SELECT pci.product_id FROM product_catalog_items pci
+            WHERE pci.catalog_id IN ($catalogPlaceholders) AND pci.item_type = 'local'
+        )";
     }
 
     // Pagination interne par lots, utilisée par le défilement infini.
@@ -363,7 +385,7 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
     // -------------------------------------------------------------------------
     // CONSTRUCTION DES CLAUSES ET DU CALCUL DU SCORE DE PERTINENCE
     // -------------------------------------------------------------------------
-    $params = [];
+    $params = $catalogIds;
     $scoreParams = []; // Séparation des paramètres pour le calcul du score
     $searchConditions = [];
     $filterConditions = [];
@@ -695,6 +717,7 @@ public function getProducts($page, $query, $categories, $colors, $themes = []) {
         'totalProducts'     => (int)$totalProducts,
         'itemsPerPage'      => self::PRODUCTS_PER_BATCH,
         'products'          => $products,
+        'catalogs'          => (new ProductCatalogs())->getVisibleCatalogs($pdo),
         'categories'        => $allCategories,
         'colors'            => $allColors,
         'sizes'             => $allSizes,
@@ -1581,8 +1604,10 @@ private function getCadToUsdRate(): float
     return (float)$rateData['rate'];
 }
 
-public function getSageProducts($page = 1, $query = '', $categories = [], $themes = [], $colors = [], $filters = [])
+public function getSageProducts($page = 1, $query = '', $categories = [], $themes = [], $colors = [], $filters = [], $catalogId = null)
 {
+    $catalogIds = (new ProductCatalogs())->parseVisibleCatalogIds($catalogId);
+
     $categoriesArray = is_array($categories) ? $categories : explode(',', (string)$categories);
     $categoriesList = array_values(array_filter(array_map('trim', $categoriesArray)));
     $themesArray = is_array($themes) ? $themes : explode(',', (string)$themes);
@@ -1613,6 +1638,7 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
         && $colorsList === []
         && $cleanQuery === ''
         && $filters === []
+        && $catalogIds === []
     ) {
         $mostUsedSearch = $this->getMostUsedSageProductsSearch();
         if ($mostUsedSearch !== null) {
@@ -1669,6 +1695,10 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
     ];
     if (!empty($filters['ref'])) {
         $rawRequestData['ref'] = $filters['ref'];
+    }
+
+    if ($catalogIds !== []) {
+        $this->outputCatalogSageProducts($catalogIds, $rawRequestData, $isLocalHost);
     }
 
     $rawCachePath = $this->getSageProductsCachePath($rawRequestData);
@@ -1856,6 +1886,80 @@ public function getSageProducts($page = 1, $query = '', $categories = [], $theme
     echo $response;
     exit;
 }
+
+private function outputCatalogSageProducts(array $catalogIds, array $request, bool $isLocalHost): void
+{
+    $spcs = (new ProductCatalogs())->getSageSpcs($catalogIds);
+    $products = [];
+    $specifiedSpc = trim((string)($request['search']['spc'] ?? ''));
+    foreach ($spcs as $spc) {
+        if ($specifiedSpc !== '' && strcasecmp($specifiedSpc, $spc) !== 0) {
+            continue;
+        }
+        $itemRequest = $request;
+        $itemRequest['search']['spc'] = $spc;
+        unset($itemRequest['search']['startNum'], $itemRequest['search']['maxRecs']);
+        $cachePath = $this->getSageProductsCachePath($itemRequest);
+        $response = $this->readSageProductsCache($cachePath, $isLocalHost);
+        if ($response === null) {
+            $search = &$itemRequest['search'];
+            $search['quickSearch'] = $search['quickSearch'] !== '' ? $this->translateToEnglish($search['quickSearch']) : '';
+            if ($search['categories'] !== '') {
+                $search['categories'] = implode(',', array_map(function ($category) {
+                    return $this->isEnglishSageCategory($category) ? $category : $this->translateToEnglish($category);
+                }, explode(',', $search['categories'])));
+            }
+            if (!empty($search['colors'])) {
+                $search['colors'] = implode(',', array_map([$this, 'translateToEnglish'], explode(',', $search['colors'])));
+            }
+            foreach (['keywords', 'name'] as $field) {
+                if (!empty($search[$field])) {
+                    $search[$field] = $this->translateToEnglish($search[$field]);
+                }
+            }
+            unset($search);
+            $json = json_encode($itemRequest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($json === false) {
+                throw new RuntimeException('Impossible de préparer la recherche Sage du catalogue.');
+            }
+            $ch = curl_init('https://www.promoplace.com/ws/ws.dll/ConnectAPI');
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $json,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json']
+            ]);
+            $rawResponse = curl_exec($ch);
+            $error = curl_error($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            $response = is_string($rawResponse) ? json_decode($rawResponse, true) : null;
+            if ($error || $httpCode !== 200 || !is_array($response) || empty($response['ok']) || !isset($response['products']) || !is_array($response['products'])) {
+                error_log('Recherche Sage de catalogue échouée pour le SPC ' . $spc . ' : HTTP ' . $httpCode . ' ' . $error);
+                throw new RuntimeException('Impossible de charger les produits Sage du catalogue.');
+            }
+            $this->writeSageProductsCache($cachePath, $response);
+        }
+        foreach ($response['products'] as $product) {
+            if (isset($product['spc']) && strcasecmp(trim((string)$product['spc']), $spc) === 0) {
+                $products[strtolower($spc)] = $product;
+            }
+        }
+    }
+
+    $json = json_encode(['ok' => true, 'products' => array_values($products)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    if ($json === false) {
+        error_log('Impossible de sérialiser la liste Sage filtrée par catalogue : ' . json_last_error_msg());
+        throw new RuntimeException('Impossible de préparer la liste Sage du catalogue.');
+    }
+
+    header('Content-Type: application/json; charset=utf-8');
+    echo $json;
+    exit;
+}
+
 public function getSageProductDetailsBySpc($spc, $returnData = false)
 {
     if (!$returnData) {
@@ -2162,6 +2266,12 @@ public function getSageProductDetailsBySpc($spc, $returnData = false)
             'success' => true,
             'product' => $safeProduct
         ];
+        if ($isAdmin) {
+            $catalogs = new ProductCatalogs();
+            $safeProduct['catalogIds'] = $catalogs->getCatalogIds('sage', $spc);
+            $result['catalogs'] = $catalogs->getVisibleCatalogs();
+        }
+        $result['product'] = $safeProduct;
         if ($returnData) {
             return $result;
         }
@@ -2645,6 +2755,11 @@ public function getProductDetails($pid, $sku)
     unset($product['supp_name'], $product['supp_shippingCost'], $product['supp_freeShippingAt']);
 
     $product['categories'] = $product['categories'] ? explode(',', $product['categories']) : [];
+    $isAdmin = in_array($userRole, [1, 2], true);
+    if ($isAdmin) {
+        $catalogs = new ProductCatalogs();
+        $product['catalogIds'] = $catalogs->getCatalogIds('local', $product['id'], $pdo);
+    }
 
     $variantsByColor = [];
     $prices = [];
@@ -2692,6 +2807,7 @@ public function getProductDetails($pid, $sku)
     $allSuppliers = $isSuperAdmin
         ? $pdo->query("SELECT id, name, shippingCost, freeShippingAt FROM suppliers ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC)
         : [];
+    $allCatalogs = $isAdmin ? (new ProductCatalogs())->getVisibleCatalogs($pdo) : [];
 // --- PRODUITS SIMILAIRES (Triage par similarité SKU + Catégories en commun) ---
     $currentSku = $product['sku'];
 
@@ -2752,6 +2868,7 @@ public function getProductDetails($pid, $sku)
         'allCategories'   => $allCategories,
         'allSizes'        => $allSizes,
         'allSuppliers'    => $allSuppliers,
+        'catalogs'        => $allCatalogs,
         'similarProducts' => $similarProducts
     ]);
 
@@ -3500,6 +3617,15 @@ public function updateProduct($post, $files, $categories, $variants, $personaliz
             
             $pdo->prepare("INSERT INTO product_category (product_id, category_id) VALUES (?, ?)")
                 ->execute([$productId, $catId]);
+        }
+
+        if (isset($post['catalogIds'])) {
+            $catalogIds = json_decode((string)$post['catalogIds'], true);
+            $newCatalogs = json_decode((string)($post['newCatalogs'] ?? '[]'), true);
+            if (!is_array($catalogIds) || !is_array($newCatalogs)) {
+                throw new InvalidArgumentException('La liste des catalogues est invalide.');
+            }
+            (new ProductCatalogs())->replaceItemCatalogsWithNew('local', $productId, $catalogIds, $newCatalogs, $pdo);
         }
 
         // 5. NETTOYAGE ET RÉ-INSERTION DES VARIANTES

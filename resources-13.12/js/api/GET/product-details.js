@@ -287,6 +287,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // --------------------------------------------------
 
                 displayProductDetails(product, productContainer, data.similarProducts || []);
+                window.dispatchEvent(new CustomEvent('sageProductLoaded', { detail: data }));
 
                 if (selectedColorFromURL && product.colors && product.colors.includes(selectedColorFromURL)) {
                     const colorSelect = document.getElementById('color-select');

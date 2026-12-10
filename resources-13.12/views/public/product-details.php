@@ -76,6 +76,10 @@
 
     $HEADER->addJsFile('/api/GET/product-details.js');
     $HEADER->addJsFile('/api/POST/add-product-to-cart.js');
+    if ($admin) {
+        $HEADER->addJsFile('/api/GET/product-catalogs.js');
+        $HEADER->addCssFile('/section/main/superAdmin.css');
+    }
 
     $HEADER->validateHeader();
 
@@ -91,6 +95,9 @@
         <div id="product-details-container">
 
         </div>
+        <?php if ($admin): ?>
+            <div id="product-catalog-manager"></div>
+        <?php endif; ?>
      </section>
 </main>
 

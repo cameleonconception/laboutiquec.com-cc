@@ -28,12 +28,17 @@ if (isset($_GET['searchFilters']) && $_GET['searchFilters'] !== '') {
     }
     $searchFilters = $decodedFilters;
 }
+$catalogId = isset($_GET['catalogId']) ? trim((string)$_GET['catalogId']) : null;
 
 $product = new Products;
 try {
-    $product->getSageProducts($page, $query, $categories, $themes, $colors, $searchFilters);
+    $product->getSageProducts($page, $query, $categories, $themes, $colors, $searchFilters, $catalogId);
 } catch (InvalidArgumentException $e) {
     http_response_code(400);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+} catch (UnexpectedValueException $e) {
+    http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 } catch (RuntimeException $e) {

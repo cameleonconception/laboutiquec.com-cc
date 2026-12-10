@@ -50,9 +50,12 @@
     $HEADER->addJsFile('/api/GET/product-studio.js');
     $HEADER->addJsFile('/api/POST/add-product-to-cart.js');
 
+    if ($admin) {
+        $HEADER->addJsFile('/api/GET/product-catalogs.js');
+        $HEADER->addCssFile('/section/main/superAdmin.css');
+    }
     if($superAdmin){
         $HEADER->addJsFile('/superAdmin/api/UPDATE/product.js');
-        $HEADER->addCssFile('/section/main/superAdmin.css');
     }
 
     $HEADER->validateHeader();
@@ -255,6 +258,7 @@
                 <datalist id="categories-list"></datalist>
             </div>
             <div id="ownedCategory" class="hidden"></div>
+            <div id="product-catalog-manager"></div>
 
             <label style="display: flex; align-items: center; gap: 10px;">Variantes 
                 <button type="button" class="add-variant-main-btn" onclick="addNewEmptyVariantRow()" 
@@ -307,6 +311,9 @@
 }
 ?>
         <div id="product-details-container"></div>
+        <?php if ($admin && !$superAdmin): ?>
+            <div id="product-catalog-manager"></div>
+        <?php endif; ?>
      </section>
 </main>
 

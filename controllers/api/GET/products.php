@@ -16,6 +16,7 @@ $themes = (isset($_GET['themes']) && $_GET['themes'] !== '')
 $colors = (isset($_GET['colors']) && $_GET['colors'] !== '') 
     ? explode(',', $_GET['colors']) 
     : [];
+$catalogId = isset($_GET['catalogId']) ? trim((string)$_GET['catalogId']) : null;
 
 $product = new Products;
-$product->getProducts($page, $query, $categories, $colors, $themes);
+$product->getProducts($page, $query, $categories, $colors, $themes, $catalogId);

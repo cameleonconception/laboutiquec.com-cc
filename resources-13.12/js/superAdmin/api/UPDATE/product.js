@@ -166,7 +166,6 @@ window.addEventListener('productLoaded', function(e) {
     if (productDetails.categories) {
         productDetails.categories.forEach(category => addNewCategory(category));
     }
-
     if (productDetails.variants) {
         Object.keys(productDetails.variants).forEach(colorName => {
             productDetails.variants[colorName].forEach(variant => {
@@ -887,6 +886,13 @@ function addNewCategory(AutoAdd) {
 function updateProduct() {
     saveCurrentSelections();
     const submitBtn = document.querySelector('#submitBtn');
+    const catalogSelection = typeof window.getSelectedProductCatalogs === 'function'
+        ? window.getSelectedProductCatalogs()
+        : null;
+    if (catalogSelection === null) {
+        alert("Les catalogues ne sont pas encore chargés ou une opération est en cours. Veuillez réessayer.");
+        return;
+    }
     
     const activeInputs = document.querySelectorAll('#variants-body input[type="text"], #variants-body input[type="number"]');
     if (activeInputs.length > 0) {
@@ -930,6 +936,8 @@ function updateProduct() {
         categories.push(div.getAttribute('data-category'));
     });
     formData.append('categories', JSON.stringify(categories));
+    formData.append('catalogIds', JSON.stringify(catalogSelection.catalogIds));
+    formData.append('newCatalogs', JSON.stringify(catalogSelection.newCatalogs));
 
     const variants = [];
     document.querySelectorAll('#variants-body tr').forEach(row => {

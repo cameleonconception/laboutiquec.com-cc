@@ -65,6 +65,7 @@ try {
 
     //SUPER ADMIN
     $ROOTER->addViews('POST', '/api/superAdmin/POST/addProduct', '/../controllers/superAdmin/api/POST/addProduct.php', 'ALL', [], 'TRUE', 'TRUE', 'FALSE','FALSE');
+    $ROOTER->addViews('POST', '/api/superAdmin/POST/product-catalogs', '/../controllers/superAdmin/api/POST/product-catalogs.php', 'ALL', [], 'TRUE', 'TRUE', 'FALSE','FALSE');
     $ROOTER->addViews('POST', '/api/superAdmin/UPDATE/product', '/../controllers/superAdmin/api/UPDATE/product.php', 'ALL', [], 'TRUE', 'TRUE', 'FALSE','FALSE');
     $ROOTER->addViews('POST', '/api/superAdmin/DELETE/product', '/../controllers/superAdmin/api/DELETE/product.php', 'ALL', [], 'TRUE', 'TRUE', 'FALSE','FALSE');
     $ROOTER->addViews('POST', '/api/superAdmin/GET/users', '/../controllers/superAdmin/api/GET/users.php', 'ALL', [], 'TRUE', 'TRUE', 'FALSE','FALSE');

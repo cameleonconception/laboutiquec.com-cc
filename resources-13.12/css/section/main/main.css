@@ -417,13 +417,13 @@ main.homePage .welcomeContainer p{
     margin:-20px auto 0 !important;
 }
 
-#ownedCategory{
+#ownedCategory, #ownedCatalog{
     display: flex;
     flex-wrap: wrap;
     gap:10px;
     width: 100%;
 }
-#ownedCategory div{
+#ownedCategory div, #ownedCatalog div{
     background-color: var(--light-light-accent-color);
     display: flex;
     gap:10px;
@@ -433,7 +433,7 @@ main.homePage .welcomeContainer p{
     border-radius: 5px;
 }
 
-#ownedCategory div .deleteBtn{
+#ownedCategory div .deleteBtn, #ownedCatalog div .deleteBtn{
     background-color: var(--primary-color);
     height:15px;
     width:15px;
@@ -445,7 +445,7 @@ main.homePage .welcomeContainer p{
      border: 1px solid var(--primary-color);
 }
 
-#ownedCategory div .deleteBtn:hover{
+#ownedCategory div .deleteBtn:hover, #ownedCatalog div .deleteBtn:hover{
     border: 1px solid white;
 }
 

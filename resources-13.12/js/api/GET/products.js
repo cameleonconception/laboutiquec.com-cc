@@ -262,6 +262,7 @@ async function loadSageProducts(
   colorsRaw,
   searchFilters,
   productContainer,
+  catalogId,
 ) {
   try {
     const params = new URLSearchParams({
@@ -271,6 +272,7 @@ async function loadSageProducts(
       themes: themesRaw || "",
       colors: colorsRaw || "",
     });
+    if (catalogId) params.set("catalogId", catalogId);
     if (Object.keys(searchFilters).length > 0) {
       params.set("searchFilters", JSON.stringify(searchFilters));
     }
@@ -433,6 +435,8 @@ document.addEventListener("DOMContentLoaded", function () {
   let categoriesRaw = searchParams.get("categories") || "";
   let themesRaw = searchParams.get("themes") || "";
   let colorsRaw = searchParams.get("colors") || "";
+  const catalogId = searchParams.get("catalogId") || "";
+  const selectedCatalogIds = catalogId ? catalogId.split(",") : [];
   const explicitSageFilters = readSageSearchFilters();
   const hasSageSpecificFilters = Object.keys(explicitSageFilters).length > 0;
   const searchFilters = { ...explicitSageFilters };
@@ -458,9 +462,17 @@ document.addEventListener("DOMContentLoaded", function () {
       "&themes=" +
       encodeURIComponent(themesRaw) +
       "&colors=" +
-      encodeURIComponent(colorsRaw),
+      encodeURIComponent(colorsRaw) +
+      "&catalogId=" +
+      encodeURIComponent(catalogId),
   )
-    .then((response) => response.json())
+    .then(async (response) => {
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || `Erreur HTTP ${response.status}`);
+      }
+      return data;
+    })
     .then((data) => {
       if (data && data.success) {
         let productsArray =
@@ -494,6 +506,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
         let categoriesHTML = '';
         let themesHTML = '';
+        let catalogsHTML = '';
+        (Array.isArray(data.catalogs) ? data.catalogs : []).forEach(catalog => {
+          const selected = selectedCatalogIds.includes(String(catalog.id)) ? 'checked' : '';
+          const adminLabel = Number(catalog.admin_only) === 1 ? ' (admin)' : '';
+          const label = catalog.name + adminLabel;
+          catalogsHTML += `
+            <div class="checkboxFilterContainer" data-fr-normalized="${escapeHTML(removeAccents(label))}">
+              <input id="catalog-${escapeHTML(catalog.id)}" type="checkbox" data-type="catalogs" data-name="${escapeHTML(catalog.id)}"
+                     data-label="${escapeHTML(label)}" ${selected}>
+              <label for="catalog-${escapeHTML(catalog.id)}">${escapeHTML(label)}</label>
+            </div>`;
+        });
+        if (!catalogsHTML) catalogsHTML = '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucun catalogue trouvé</div>';
         if (data.categories) {
             data.categories.forEach(categorie => {
                 const frName = (categorie.fr_name || categorie.name || '').trim();
@@ -544,14 +569,23 @@ document.addEventListener("DOMContentLoaded", function () {
             });
         }
         if (!categoriesHTML) {
-            categoriesHTML = '<div class="checkboxFilterContainer">Aucune catégorie trouvée</div>';
+            categoriesHTML = '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucune catégorie trouvée</div>';
         }
         if (!themesHTML) {
-            themesHTML = '<div class="checkboxFilterContainer">Aucun thème trouvé</div>';
+            themesHTML = '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucun thème trouvé</div>';
         }
 
         // Injection du code dans filterSection
         filterSection.innerHTML = `
+                    <details>
+                        <summary>Catalogue</summary>
+                        <div class='developedDetails'>
+                            <input type="text" class="filter-search" placeholder="Rechercher un catalogue"
+                                   onkeyup="filterList(this, 'catalogs-container')">
+                            <div id="catalogs-container">${catalogsHTML}</div>
+                            <button onclick='searchProduct()'>Filtrer</button>
+                        </div>
+                    </details>
                     <details>
                         <summary>Catégories</summary>
                         <div class='developedDetails'>
@@ -601,7 +635,8 @@ document.addEventListener("DOMContentLoaded", function () {
           if (
             activeCategories.length === 0 &&
             activeThemes.length === 0 &&
-            activeColors.length === 0
+            activeColors.length === 0 &&
+            selectedCatalogIds.length === 0
           ) {
             ownedCategory.style.display = "none";
           } else {
@@ -614,6 +649,9 @@ document.addEventListener("DOMContentLoaded", function () {
             );
             activeColors.forEach((color) =>
               addNewCategoryBadge(color, "colors"),
+            );
+            selectedCatalogIds.forEach((id) =>
+              addNewCategoryBadge(id, "catalogs"),
             );
           }
         }
@@ -770,10 +808,16 @@ document.addEventListener("DOMContentLoaded", function () {
         colorsRaw,
         searchFilters,
         productContainer,
+        catalogId,
       );
     })
     .catch((error) => {
       console.error("Erreur lors du chargement des produits locaux:", error);
+      productContainer.querySelectorAll(".skeleton-card").forEach((sk) => sk.remove());
+      const errorMessage = document.createElement("p");
+      errorMessage.className = "products-load-error";
+      errorMessage.textContent = `Impossible de charger les produits locaux : ${error.message}`;
+      productContainer.appendChild(errorMessage);
       showSageProductSkeletons(productContainer);
       loadSageProducts(
         activePage,
@@ -783,6 +827,7 @@ document.addEventListener("DOMContentLoaded", function () {
         colorsRaw,
         searchFilters,
         productContainer,
+        catalogId,
       );
     });
 });
@@ -998,10 +1043,11 @@ function addNewCategoryBadge(value, type) {
     }
     return input.dataset.type === type && input.dataset.name === value;
   });
-  const displayValue =
-    (type === "categories" || type === "themes") && checkbox ?
-      checkbox.dataset.name || value
-    : value;
+  const displayValue = checkbox && type === "catalogs"
+    ? checkbox.dataset.label || value
+    : (type === "categories" || type === "themes") && checkbox
+      ? checkbox.dataset.name || value
+      : value;
   badgeDiv.innerHTML = `${imageHtml}<span>${escapeHTML(displayValue)}</span><button type="button" class="deleteBtn">x</button>`;
 
   badgeDiv.querySelector(".deleteBtn").onclick = () => {
@@ -1022,6 +1068,10 @@ function searchProduct() {
   let checkedCategories = [];
   let checkedThemes = [];
   let checkedColors = [];
+  const catalogIds = Array.from(
+    document.querySelectorAll('input[type="checkbox"][data-type="catalogs"]:checked'),
+    input => input.dataset.name,
+  );
 
   document
     .querySelectorAll('input[type="checkbox"][data-type="categories"]:checked')
@@ -1097,6 +1147,7 @@ function searchProduct() {
   if (checkedCategories.length > 0) params.set("categories", checkedCategories.join(","));
   if (checkedThemes.length > 0) params.set("themes", checkedThemes.join(","));
   if (checkedColors.length > 0) params.set("colors", checkedColors.join(","));
+  if (catalogIds.length > 0) params.set("catalogId", catalogIds.join(","));
   if (Object.keys(sageFilters).length > 0) {
     params.set("searchFilters", JSON.stringify(sageFilters));
   }
@@ -1227,7 +1278,7 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
         const colorsRaw = searchParams.get("colors") || "";
 
         fetch(
-          `./api/GET/products?page=${nextPage}&query=${encodeURIComponent(query)}&categories=${encodeURIComponent(categoriesRaw)}&themes=${encodeURIComponent(themesRaw)}&colors=${encodeURIComponent(colorsRaw)}`,
+          `./api/GET/products?page=${nextPage}&query=${encodeURIComponent(query)}&categories=${encodeURIComponent(categoriesRaw)}&themes=${encodeURIComponent(themesRaw)}&colors=${encodeURIComponent(colorsRaw)}&catalogId=${encodeURIComponent(searchParams.get("catalogId") || "")}`,
         )
           .then((r) => r.json())
           .then((data) => {
