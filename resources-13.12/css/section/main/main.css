@@ -263,20 +263,12 @@ main.homePage .welcomeContainer{
     
 }
 
-.sage-advanced-filter-grid,
-.sage-filter-group {
+.sage-advanced-filter-grid {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding-bottom:10px;
-}
-
-.sage-filter-group {
-    padding: 8px 0;
-}
-
-.sage-filter-group h4 {
-    margin: 4px 0;
+    gap: 25px;
+    margin-top:15px;
+    padding-bottom:20px;
 }
 
 .sage-filter-control {

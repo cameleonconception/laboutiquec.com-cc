@@ -104,10 +104,10 @@ function renderSageSearchFilters(filters, hasSearch) {
       return `<label class="sage-filter-control">${field.label}<input ${attributes.join(" ")}></label>`;
     }).join("");
 
-    return `<section class="sage-filter-group">${fieldsHtml}</section>`;
+    return fieldsHtml;
   }).join("");
 
-  return `<details class="sage-advanced-filters"><summary>Options avancées</summary><div class="sage-advanced-filter-grid">${renderSageSortFilter(filters)}${groupsHtml}</div></details>`;
+  return `<details class="sage-advanced-filters"><summary>Options avancées</summary><div class="sage-advanced-filter-grid" >${renderSageSortFilter(filters)}${groupsHtml}</div></details>`;
 }
 
 function renderSageSortFilter(filters) {
@@ -123,7 +123,7 @@ function renderSageSortFilter(filters) {
     .map(([value, label]) => `<option value="${value}" ${currentSort === value ? "selected" : ""}>${label}</option>`)
     .join("");
 
-  return `<section class="sage-filter-group"><label class="sage-filter-control">Trier les produits<select data-sage-filter="sort" data-default-value="BESTMATCH">${optionsHtml}</select></label></section>`;
+  return `<label class="sage-filter-control">Trier les produits<select data-sage-filter="sort" data-default-value="BESTMATCH">${optionsHtml}</select></label>`;
 }
 
 function sortProductCardsBySource(productContainer) {
@@ -203,6 +203,44 @@ function getProductImageUrl(imgNamesRaw, targetPrefix, targetPosition = 1) {
   }
 
   return match ? match.fullName : null;
+}
+
+function renderColorThumbnailsAfterImage(card, product, currentColor, view) {
+  const image = card.querySelector(".product-image");
+  const colorWrapper = card.querySelector(".color-thumbnails-wrapper");
+  if (!image || !colorWrapper) {
+    console.error("Impossible d’afficher les couleurs : la fiche produit est incomplète.");
+    return;
+  }
+
+  const render = () => {
+    image.removeEventListener("load", render);
+    image.removeEventListener("error", render);
+    let colorThumbnailBloc = "";
+    if (product.availableColors) {
+      product.availableColors.forEach((color) => {
+        const isCurrentClass = color === currentColor ? "active-color-thumb" : "";
+        const safeColor = escapeHTML(color);
+        const encodedColor = encodeURIComponent(color);
+        colorThumbnailBloc += `<img title="${safeColor}"
+          class="color-thumbnail-image ${isCurrentClass}"
+          src="static-resources/products/colors/${encodedColor}.webp"
+          alt="Image de la couleur ${safeColor}"
+          loading="lazy" fetchpriority="low"
+          onerror="this.onerror=null; this.src='./static-resources/default/products/introuvable-point-interogation.webp';"
+          onclick="window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
+        >`;
+      });
+    }
+    colorWrapper.innerHTML = colorThumbnailBloc;
+  };
+
+  if (image.complete) {
+    render();
+  } else {
+    image.addEventListener("load", render);
+    image.addEventListener("error", render);
+  }
 }
 
 const sageProductNameTranslations = new Map();
@@ -391,10 +429,6 @@ async function loadSageProducts(
           applySageProductNameTranslations(productContainer);
         } catch (error) {
           console.error("Erreur lors de la traduction des noms Sage:", error);
-          const errorMessage = document.createElement("p");
-          errorMessage.className = "products-load-error";
-          errorMessage.textContent = `La traduction des noms de produits a échoué : ${error.message}`;
-          productContainer.appendChild(errorMessage);
         }
       }
       sortProductCardsBySource(productContainer);
@@ -736,30 +770,7 @@ document.addEventListener("DOMContentLoaded", function () {
               }
             }, 50);
 
-            setTimeout(() => {
-              const colorWrapper = card.querySelector(
-                ".color-thumbnails-wrapper",
-              );
-              let colorThumbnailBloc = "";
-              if (product.availableColors) {
-                product.availableColors.forEach((color) => {
-                  let isCurrentClass =
-                    color === currentColor ? "active-color-thumb" : "";
-                  let safeColor = escapeHTML(color);
-                  let encodedColor = encodeURIComponent(color);
-
-                  colorThumbnailBloc += `<img title="${safeColor}"
-                                        class="color-thumbnail-image ${isCurrentClass}"
-                                        src="static-resources/products/colors/${encodedColor}.webp" 
-                                        alt="Image de la couleur ${safeColor}"
-                                        loading="lazy" 
-                                        onerror="this.onerror=null; this.src='./static-resources/default/products/introuvable-point-interogation.webp';"
-                                        onclick="window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
-                                    >`;
-                });
-              }
-              if (colorWrapper) colorWrapper.innerHTML = colorThumbnailBloc;
-            }, 150);
+            renderColorThumbnailsAfterImage(card, product, currentColor, view);
 
             updateThumbnailNavVisibility(uniqueCardId);
           });
@@ -1209,7 +1220,7 @@ function showSkeletons(container, count = 16) {
   container.innerHTML = skeletonsHtml;
 }
 
-function showSageProductSkeletons(container, count = 6) {
+function showSageProductSkeletons(container, count = 16) {
   container.querySelectorAll(".skeleton-card").forEach((skeleton) => skeleton.remove());
 
   const sentinel = container.querySelector(".products-load-sentinel");
@@ -1365,30 +1376,7 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
                   }
                 }, 50);
 
-                setTimeout(() => {
-                  let colorThumbnailBloc = "";
-                  if (product.availableColors) {
-                    product.availableColors.forEach((color) => {
-                      let isCurrentClass =
-                        color === currentColor ? "active-color-thumb" : "";
-                      let safeColor = escapeHTML(color);
-                      let encodedColor = encodeURIComponent(color);
-
-                      colorThumbnailBloc += `<img title="${safeColor}"
-                        class="color-thumbnail-image ${isCurrentClass}"
-                        src="static-resources/products/colors/${encodedColor}.webp" 
-                        alt="Image de la couleur ${safeColor}"
-                        loading="lazy" 
-                        onerror="this.onerror=null; this.src='./static-resources/default/products/introuvable-point-interogation.webp';"
-                        onclick="window.location.href='./produits/${view}?pid=${product.id}&selectedColor=${encodedColor}'; event.stopPropagation();"
-                    >`;
-                    });
-                  }
-                  const colorWrapper = card.querySelector(
-                    ".color-thumbnails-wrapper",
-                  );
-                  if (colorWrapper) colorWrapper.innerHTML = colorThumbnailBloc;
-                }, 150);
+                renderColorThumbnailsAfterImage(card, product, currentColor, view);
 
                 updateThumbnailNavVisibility(uniqueCardId);
               });
