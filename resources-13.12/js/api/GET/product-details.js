@@ -717,9 +717,6 @@ function buildSagePricingHtml(product) {
         });
     }
 
-    const supplierName = typeof adminDetails.supplierName === 'string'
-        ? adminDetails.supplierName.trim()
-        : '';
     const detailLabels = [
         ['decorationMethod', 'Méthode de décoration'],
         ['imprintArea', 'Zone d’impression'],
@@ -734,10 +731,6 @@ function buildSagePricingHtml(product) {
         .filter(([key]) => typeof adminProductDetails[key] === 'string' && adminProductDetails[key].trim())
         .map(([key, label]) => `${label} : ${escapeProductDetailHtml(adminProductDetails[key].trim())}`);
     const additionalCharges = buildSageAdditionalChargesHtml(adminDetails);
-    if (supplierName) {
-        productDetails.push(`Fournisseur : ${escapeProductDetailHtml(supplierName)}`);
-    }
-
     if (rows.length === 0 && productDetails.length === 0 && !additionalCharges) return '';
 
     const pricingNote = rows.length > 0
@@ -894,16 +887,17 @@ function displayProductDetails(product, container, similarProducts = []) {
         if (textBlock) {
             textBlock.innerHTML = `
                 <h1 class="title">${product.name}</h1>
-                <p class='light supplier-name' style="margin-top:-15px;"></p>
-                <p class='light' style="margin-top:-10px;">${product.sku}</p>
+                <p class='light product-sku' style="margin-top:-10px;">${product.sku}<span class="light supplier-name"></span></p>
                 <p>${decodeBase64UTF8(product.description)}</p>
                 ${buildSagePricingHtml(product)}
             `;
             const supplierName = textBlock.querySelector('.supplier-name');
-            if (supplierName && product.supplier?.name) {
-                supplierName.textContent = product.supplier.name;
+            const isAdmin = document.querySelector('.contentPage')?.dataset.admin === 'true';
+            const name = product.adminDetails?.supplierName || product.supplier?.name;
+            if (isAdmin && name) {
+                supplierName.textContent = " - " + name;
             } else {
-                supplierName?.remove();
+                supplierName.remove();
             }
             textBlock.style.opacity = '1';
         }

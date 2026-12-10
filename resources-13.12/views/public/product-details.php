@@ -91,7 +91,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 
 <main>
-     <section class="contentPage">
+     <section class="contentPage" data-admin="<?php echo $admin ? 'true' : 'false'; ?>">
         <div id="product-details-container">
 
         </div>

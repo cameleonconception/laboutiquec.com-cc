@@ -638,18 +638,17 @@ function displayProductDetails(product, container, similarProducts) {
     // 2. CHARGEMENT DU TEXTE ET DES OPTIONS DE PERSONNALISATION
     setTimeout(() => {
         const textBlock = document.getElementById('text-info-block');
-        const isSuperAdmin = document.querySelector('.contentPage')?.dataset.superAdmin === 'true';
+        const isAdmin = document.querySelector('.contentPage')?.dataset.admin === 'true';
         textBlock.innerHTML = `
             <h1 class="title">${product.name}</h1>
-            <p class='light supplier-name' style="margin-top:-10px;"></p>
-            <p class='light' style="margin-top:-15px;">${product.sku}</p>
+            <p class='light product-sku' style="margin-top:-10px;">${product.sku}<span class="light supplier-name"></span></p>
             <p>${decodeBase64UTF8(product.description)}</p>
         `;
-        const supplierName = isSuperAdmin ? textBlock.querySelector('.supplier-name') : null;
-        if (supplierName && product.supplier?.name) {
-            supplierName.textContent = product.supplier.name;
+        const supplierName = textBlock.querySelector('.supplier-name');
+        if (isAdmin && product.supplier?.name) {
+            supplierName.textContent = " - " + product.supplier.name;
         } else {
-            textBlock.querySelector('.supplier-name')?.remove();
+            supplierName.remove();
         }
         textBlock.style.opacity = '1';
         document.getElementById('dynamic-controls-block').style.opacity = '1';
