@@ -25,13 +25,44 @@ class ProductCatalogs
         }
 
         $role = $this->getCurrentRole($pdo);
-        $sql = 'SELECT id, name, admin_only FROM product_catalogs';
+        $sql = 'SELECT id, name, admin_only, hidden_from_public FROM product_catalogs';
         if ($role < 1) {
             $sql .= ' WHERE admin_only = 0';
         }
         $sql .= ' ORDER BY name ASC';
 
         return $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getFilterCatalogs(PDO $pdo, array $selectedIds): array
+    {
+        $role = $this->getCurrentRole($pdo);
+        $sql = "SELECT c.id, c.name, c.admin_only, c.hidden_from_public
+                FROM product_catalogs c
+                WHERE EXISTS (
+                    SELECT 1 FROM product_catalog_items i
+                    LEFT JOIN products p ON p.id = i.product_id
+                    WHERE i.catalog_id = c.id AND (
+                        i.item_type = 'sage' OR
+                        (i.item_type = 'local' AND p.active " . ($role === 2 ? 'IN (0, 1)' : '= 1') . ")
+                    )
+                )";
+        if ($role < 1) {
+            $sql .= ' AND c.admin_only = 0 AND c.hidden_from_public = 0';
+        }
+        $sql .= ' ORDER BY c.name ASC';
+        $catalogs = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $listedIds = array_map('intval', array_column($catalogs, 'id'));
+        if ($selectedIds !== []) {
+            foreach ($this->getVisibleCatalogs($pdo) as $catalog) {
+                $id = (int)$catalog['id'];
+                if (in_array($id, $selectedIds, true) && !in_array($id, $listedIds, true)) {
+                    $catalog['unlisted'] = true;
+                    $catalogs[] = $catalog;
+                }
+            }
+        }
+        return $catalogs;
     }
 
     public function isCatalogVisible(int $catalogId, ?PDO $pdo = null): bool
@@ -75,7 +106,7 @@ class ProductCatalogs
         return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
-    public function createCatalog(string $name, bool $adminOnly, ?PDO $pdo = null): array
+    public function createCatalog(string $name, bool $adminOnly, ?PDO $pdo = null, bool $hiddenFromPublic = false): array
     {
         if ($pdo === null) {
             $pdo = (new Connection())->getPDO();
@@ -95,14 +126,40 @@ class ProductCatalogs
             throw new InvalidArgumentException('Un catalogue porte déjà ce nom.');
         }
 
-        $stmt = $pdo->prepare('INSERT INTO product_catalogs (name, admin_only) VALUES (?, ?)');
-        $stmt->execute([$name, $adminOnly ? 1 : 0]);
+        $stmt = $pdo->prepare('INSERT INTO product_catalogs (name, admin_only, hidden_from_public) VALUES (?, ?, ?)');
+        $stmt->execute([$name, $adminOnly ? 1 : 0, $hiddenFromPublic ? 1 : 0]);
 
         return [
             'id' => (int)$pdo->lastInsertId(),
             'name' => $name,
-            'admin_only' => $adminOnly ? 1 : 0
+            'admin_only' => $adminOnly ? 1 : 0,
+            'hidden_from_public' => $hiddenFromPublic ? 1 : 0
         ];
+    }
+
+    public function updateCatalog(int $id, string $name, bool $adminOnly, bool $hiddenFromPublic): array
+    {
+        $pdo = (new Connection())->getPDO();
+        if ($this->getCurrentRole($pdo) < 1) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $name = trim($name);
+        if ($id < 1 || $name === '' || mb_strlen($name) > 255) {
+            throw new InvalidArgumentException('Le nom du catalogue doit contenir de 1 à 255 caractères.');
+        }
+        $stmt = $pdo->prepare('SELECT id FROM product_catalogs WHERE id = ?');
+        $stmt->execute([$id]);
+        if ($stmt->fetchColumn() === false) {
+            throw new InvalidArgumentException('Catalogue introuvable.');
+        }
+        $stmt = $pdo->prepare('SELECT id FROM product_catalogs WHERE name = ? AND id <> ?');
+        $stmt->execute([$name, $id]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new InvalidArgumentException('Un catalogue porte déjà ce nom.');
+        }
+        $stmt = $pdo->prepare('UPDATE product_catalogs SET name = ?, admin_only = ?, hidden_from_public = ? WHERE id = ?');
+        $stmt->execute([$name, $adminOnly ? 1 : 0, $hiddenFromPublic ? 1 : 0, $id]);
+        return ['id' => $id, 'name' => $name, 'admin_only' => (int)$adminOnly, 'hidden_from_public' => (int)$hiddenFromPublic];
     }
 
     public function replaceItemCatalogsWithNew(string $itemType, $itemId, array $catalogIds, array $newCatalogs, ?PDO $pdo = null): array
@@ -119,10 +176,11 @@ class ProductCatalogs
             $created = [];
             foreach ($newCatalogs as $catalog) {
                 if (!is_array($catalog) || !isset($catalog['name'], $catalog['adminOnly'])
-                    || !is_string($catalog['name']) || !is_bool($catalog['adminOnly'])) {
+                    || !is_string($catalog['name']) || !is_bool($catalog['adminOnly'])
+                    || (isset($catalog['hiddenFromPublic']) && !is_bool($catalog['hiddenFromPublic']))) {
                     throw new InvalidArgumentException('Données du nouveau catalogue invalides.');
                 }
-                $createdCatalog = $this->createCatalog($catalog['name'], $catalog['adminOnly'], $pdo);
+                $createdCatalog = $this->createCatalog($catalog['name'], $catalog['adminOnly'], $pdo, $catalog['hiddenFromPublic'] ?? false);
                 $created[] = $createdCatalog;
                 $catalogIds[] = $createdCatalog['id'];
             }

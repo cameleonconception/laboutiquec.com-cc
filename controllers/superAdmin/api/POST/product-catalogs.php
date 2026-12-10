@@ -20,6 +20,23 @@ try {
         exit;
     }
 
+    if (($input['action'] ?? '') === 'update') {
+        if (!isset($input['id'], $input['name'], $input['adminOnly'], $input['hiddenFromPublic'])
+            || filter_var($input['id'], FILTER_VALIDATE_INT) === false
+            || !is_string($input['name']) || !is_bool($input['adminOnly'])
+            || !is_bool($input['hiddenFromPublic'])) {
+            throw new InvalidArgumentException('Données du catalogue invalides.');
+        }
+        $catalog = $catalogs->updateCatalog(
+            (int)$input['id'],
+            $input['name'],
+            $input['adminOnly'],
+            $input['hiddenFromPublic']
+        );
+        echo json_encode(['success' => true, 'catalog' => $catalog]);
+        exit;
+    }
+
     if (($input['action'] ?? '') === 'assign') {
         if (!isset($input['catalogIds']) || !is_array($input['catalogIds'])) {
             throw new InvalidArgumentException('La liste des catalogues est invalide.');

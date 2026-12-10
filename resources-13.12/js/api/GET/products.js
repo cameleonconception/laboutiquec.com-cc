@@ -507,10 +507,17 @@ document.addEventListener("DOMContentLoaded", function () {
         let categoriesHTML = '';
         let themesHTML = '';
         let catalogsHTML = '';
+        let listedCatalogCount = 0;
         (Array.isArray(data.catalogs) ? data.catalogs : []).forEach(catalog => {
           const selected = selectedCatalogIds.includes(String(catalog.id)) ? 'checked' : '';
           const adminLabel = Number(catalog.admin_only) === 1 ? ' (admin)' : '';
           const label = catalog.name + adminLabel;
+          if (catalog.unlisted) {
+            catalogsHTML += `<input type="checkbox" data-type="catalogs" data-name="${escapeHTML(catalog.id)}"
+              data-label="${escapeHTML(label)}" style="display:none" ${selected}>`;
+            return;
+          }
+          listedCatalogCount++;
           catalogsHTML += `
             <div class="checkboxFilterContainer" data-fr-normalized="${escapeHTML(removeAccents(label))}">
               <input id="catalog-${escapeHTML(catalog.id)}" type="checkbox" data-type="catalogs" data-name="${escapeHTML(catalog.id)}"
@@ -518,7 +525,7 @@ document.addEventListener("DOMContentLoaded", function () {
               <label for="catalog-${escapeHTML(catalog.id)}">${escapeHTML(label)}</label>
             </div>`;
         });
-        if (!catalogsHTML) catalogsHTML = '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucun catalogue trouvé</div>';
+        if (!listedCatalogCount) catalogsHTML += '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucun catalogue trouvé</div>';
         if (data.categories) {
             data.categories.forEach(categorie => {
                 const frName = (categorie.fr_name || categorie.name || '').trim();

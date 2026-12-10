@@ -13,7 +13,7 @@
     manager.innerHTML = `
         <div class="catalog-label-row">
             <label for="new-product-catalog">Catalogues</label>
-            <label class="catalog-admin-label">
+            <label class="catalog-admin-label" style="display:none;">
                 <input id="new-product-catalog-admin" type="checkbox">
                 Réservé aux administrateurs (nouveau catalogue)
             </label>
@@ -26,6 +26,19 @@
         <div id="ownedCatalog" class="hidden"></div>
         ${inProductForm ? '' : '<button type="button" id="save-product-catalogs">Enregistrer les catalogues</button>'}
         <p class="product-catalog-manager__message" role="status"></p>
+        <dialog class="catalog-edit-dialog" aria-labelledby="catalog-edit-title">
+            <h1 id="catalog-edit-title">Modifier le catalogue</h1>
+            <p>Les modifications d’un catalogue existant s’appliquent à tous ses produits.</p>
+            <label for="catalog-edit-name">Nom du catalogue</label>
+            <input id="catalog-edit-name" type="text" maxlength="255">
+            <label class="catalog-edit-option"><input id="catalog-edit-admin" type="checkbox"> Réservé aux administrateurs</label>
+            <label class="catalog-edit-option"><input id="catalog-edit-hidden" type="checkbox"> Cacher de la liste publique (accessible par URL)</label>
+            <p class="catalog-edit-message" role="status"></p>
+            <div class="catalog-edit-actions">
+                <button type="button" id="catalog-edit-save">Enregistrer</button>
+                <button type="button" id="catalog-edit-cancel" class="secondary">Annuler</button>
+            </div>
+        </dialog>
     `;
 
     const nameInput = manager.querySelector('#new-product-catalog');
@@ -35,6 +48,14 @@
     const list = manager.querySelector('#product-catalogs-list');
     const tags = manager.querySelector('#ownedCatalog');
     const message = manager.querySelector('.product-catalog-manager__message');
+    const dialog = manager.querySelector('.catalog-edit-dialog');
+    const editName = manager.querySelector('#catalog-edit-name');
+    const editAdmin = manager.querySelector('#catalog-edit-admin');
+    const editHidden = manager.querySelector('#catalog-edit-hidden');
+    const editSave = manager.querySelector('#catalog-edit-save');
+    const editCancel = manager.querySelector('#catalog-edit-cancel');
+    const editMessage = manager.querySelector('.catalog-edit-message');
+    let editingId = null;
 
     function setMessage(text, isError = false) {
         message.textContent = text;
@@ -47,6 +68,8 @@
         adminInput.disabled = value;
         addButton.disabled = value;
         if (saveButton) saveButton.disabled = value;
+        editSave.disabled = value;
+        editCancel.disabled = value;
         tags.querySelectorAll('button').forEach(button => { button.disabled = value; });
     }
 
@@ -78,7 +101,18 @@
             if (!catalog) return;
             const tag = document.createElement('div');
             const label = document.createElement('span');
-            label.textContent = catalog.name + (Number(catalog.admin_only) === 1 ? ' (admin)' : '');
+            label.textContent = catalog.name
+                + (Number(catalog.admin_only) === 1 ? ' (admin)' : '')
+                + (Number(catalog.hidden_from_public) === 1 ? ' (caché)' : '');
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'deleteBtn catalog-edit-button';
+            edit.setAttribute('aria-label', `Modifier ${catalog.name}`);
+            const icon = document.createElement('img');
+            icon.src = '../static-resources/default/icons/white/filter-2.png';
+            icon.alt = '';
+            edit.appendChild(icon);
+            edit.addEventListener('click', () => openEditor(catalog));
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'deleteBtn';
@@ -90,7 +124,7 @@
                 render();
                 setMessage('');
             });
-            tag.append(label, remove);
+            tag.append(label, edit, remove);
             tags.appendChild(tag);
         });
         tags.classList.toggle('hidden', tags.children.length === 0);
@@ -114,7 +148,7 @@
 
         setMessage('');
         if (!catalog) {
-            catalog = { id: nextTemporaryId--, name, admin_only: adminInput.checked ? 1 : 0 };
+            catalog = { id: nextTemporaryId--, name, admin_only: adminInput.checked ? 1 : 0, hidden_from_public: 0 };
             availableCatalogs.push(catalog);
         }
         selectedCatalogIds.push(Number(catalog.id));
@@ -128,11 +162,69 @@
             catalogIds: selectedCatalogIds.filter(id => id > 0),
             newCatalogs: selectedCatalogIds.filter(id => id < 0).map(id => {
                 const catalog = availableCatalogs.find(item => Number(item.id) === id);
-                return { name: catalog.name, adminOnly: Number(catalog.admin_only) === 1 };
+                return {
+                    name: catalog.name,
+                    adminOnly: Number(catalog.admin_only) === 1,
+                    hiddenFromPublic: Number(catalog.hidden_from_public) === 1
+                };
             })
         };
     }
 
+    function openEditor(catalog) {
+        editingId = Number(catalog.id);
+        editName.value = catalog.name;
+        editAdmin.checked = Number(catalog.admin_only) === 1;
+        editHidden.checked = Number(catalog.hidden_from_public) === 1;
+        editMessage.textContent = '';
+        dialog.showModal();
+        editName.focus();
+    }
+
+    async function saveCatalog() {
+        if (pending || editingId === null) return;
+        const name = editName.value.trim();
+        if (!name) {
+            editMessage.textContent = 'Le nom du catalogue ne peut pas être vide.';
+            return;
+        }
+        if (availableCatalogs.some(catalog => Number(catalog.id) !== editingId
+            && catalog.name.localeCompare(name, 'fr', { sensitivity: 'accent' }) === 0)) {
+            editMessage.textContent = 'Un catalogue porte déjà ce nom.';
+            return;
+        }
+        const changes = {
+            name,
+            adminOnly: editAdmin.checked,
+            hiddenFromPublic: editHidden.checked
+        };
+        setPending(true);
+        editMessage.textContent = '';
+        try {
+            const updated = editingId < 0
+                ? { id: editingId, name, admin_only: Number(changes.adminOnly), hidden_from_public: Number(changes.hiddenFromPublic) }
+                : (await sendRequest({ action: 'update', id: editingId, ...changes })).catalog;
+            if (!updated || Number(updated.id) !== editingId) {
+                throw new Error('La réponse du serveur est invalide. Rechargez la page.');
+            }
+            availableCatalogs = availableCatalogs.map(catalog =>
+                Number(catalog.id) === editingId ? updated : catalog
+            );
+            render();
+            dialog.close();
+            setMessage(editingId < 0 ? '' : 'Catalogue modifié pour tous ses produits.');
+        } catch (error) {
+            editMessage.textContent = `Erreur : ${error.message}`;
+        } finally {
+            setPending(false);
+        }
+    }
+
+    editSave.addEventListener('click', saveCatalog);
+    editCancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => {
+        if (pending) event.preventDefault();
+    });
     async function saveAssignments() {
         if (!activeItem || pending) return;
         const selection = getSelection();
