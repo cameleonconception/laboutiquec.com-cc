@@ -107,7 +107,7 @@ function renderSageSearchFilters(filters, hasSearch) {
     return `<section class="sage-filter-group">${fieldsHtml}</section>`;
   }).join("");
 
-  return `<details class="sage-advanced-filters"><summary>Options avancées</summary><div class="sage-advanced-filter-grid">${groupsHtml}</div></details>`;
+  return `<details class="sage-advanced-filters"><summary>Options avancées</summary><div class="sage-advanced-filter-grid">${renderSageSortFilter(filters)}${groupsHtml}</div></details>`;
 }
 
 function renderSageSortFilter(filters) {
@@ -123,7 +123,7 @@ function renderSageSortFilter(filters) {
     .map(([value, label]) => `<option value="${value}" ${currentSort === value ? "selected" : ""}>${label}</option>`)
     .join("");
 
-  return `<details><summary>Trier les produits</summary><select class="filter-search" data-sage-filter="sort" data-default-value="BESTMATCH">${optionsHtml}</select></details>`;
+  return `<section class="sage-filter-group"><label class="sage-filter-control">Trier les produits<select data-sage-filter="sort" data-default-value="BESTMATCH">${optionsHtml}</select></label></section>`;
 }
 
 function sortProductCardsBySource(productContainer) {
@@ -505,7 +505,6 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         let categoriesHTML = '';
-        let themesHTML = '';
         let catalogsHTML = '';
         let listedCatalogCount = 0;
         (Array.isArray(data.catalogs) ? data.catalogs : []).forEach(catalog => {
@@ -568,24 +567,17 @@ document.addEventListener("DOMContentLoaded", function () {
                         </label>
                     </div>`;
 
-                if (paramType === 'theme') {
-                    themesHTML += itemHTML;
-                } else {
-                    categoriesHTML += itemHTML;
-                }
+                categoriesHTML += itemHTML;
             });
         }
         if (!categoriesHTML) {
             categoriesHTML = '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucune catégorie trouvée</div>';
         }
-        if (!themesHTML) {
-            themesHTML = '<div class="checkboxFilterContainer" style="margin:10px 0 0 2px;">Aucun thème trouvé</div>';
-        }
 
         // Injection du code dans filterSection
         filterSection.innerHTML = `
                     <details>
-                        <summary>Catalogue</summary>
+                        <summary>Catalogues</summary>
                         <div class='developedDetails'>
                             <input type="text" class="filter-search" placeholder="Rechercher un catalogue"
                                    onkeyup="filterList(this, 'catalogs-container')">
@@ -602,16 +594,6 @@ document.addEventListener("DOMContentLoaded", function () {
                             <button onclick='searchProduct()'>Filtrer</button>
                         </div>
                     </details>
-                    <details>
-                        <summary>Thèmes</summary>
-                        <div class='developedDetails'>
-                            <input type="text" class="filter-search" placeholder="Rechercher un thème"
-                                   onkeyup="filterList(this, 'themes-container')">
-                            <div id="themes-container">${themesHTML}</div>
-                            <button onclick='searchProduct()'>Filtrer</button>
-                        </div>
-                    </details>
-                    ${renderSageSortFilter(searchFilters)}
                     ${renderSageSearchFilters(searchFilters, hasSageSearch)}
                     <input id='searchBar' type='search' placeholder='Rechercher un produit ou un SKU...' value='${escapeHTML(query)}'>
                     <button onclick='searchProduct()'>Filtrer</button>
@@ -1441,7 +1423,7 @@ function initInfiniteScroll(currentPage, totalProducts, productsPerPage) {
 function showNoProductsMessage(container) {
   if (!container) return;
   container.innerHTML = `
-        <div class="no-products-found" style="grid-column: 1 / -1; text-align: center; padding: 50px 20px;">
+        <div class="no-products-found" style="grid-column: 1 / -1; texFt-align: center; padding: 50px 20px;">
             <p>Aucun produit trouvé</p>
             <a href="./produits" class="btn-primary" style="display: inline-block; margin-top: 15px;  margin-top:10px; padding: 8px 16px; background-color: var(--accent-color); color: white; text-decoration: none; border-radius: 6px;">Réinitialiser la recherche</a>
         </div>
