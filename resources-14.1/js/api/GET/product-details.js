@@ -926,7 +926,7 @@ function displayProductDetails(product, container) {
             </div>
             <div class="productInfo">
                 <div id="text-info-block" style="opacity: 0; transition: opacity 0.3s;"></div>
-                <div id="colorThumbnailsContainer" style="opacity: 0; transition: opacity 0.3s;"></div>               
+                <div id="colorThumbnailsContainer" style="display: none; opacity: 0; transition: opacity 0.3s;"></div>
                 <div id="dynamic-controls-block" style="opacity: 0;">
                     <select id="color-select" class="product-colors">
                         <option value="">Choisir une couleur</option>
@@ -984,11 +984,11 @@ function displayProductDetails(product, container) {
                 <div class="product-description">
                     <div id="product-description-content">
                         <div class="product-description-text">${decodeBase64UTF8(product.description)}</div>
-                        ${buildSagePricingHtml(product)}
                     </div>
                     <div class="product-description-preview" hidden></div>
                     <button type="button" class="product-description-less-toggle product-description-toggle" aria-controls="product-description-content" aria-expanded="false" hidden>Voir plus</button>
                 </div>
+                ${buildSagePricingHtml(product)}
             `;
             initializeProductDescription(textBlock);
             const supplierName = textBlock.querySelector('.supplier-name');
@@ -1045,24 +1045,23 @@ function displayProductDetails(product, container) {
         const colorContainer = document.getElementById('colorThumbnailsContainer');
         let colorThumbnailBloc = '';
 
-if (product.colors && product.colors.length > 0) {
-    product.colors.forEach(color => {
-        const rawUrl = (product.colorImages && product.colorImages[color])
-            ? product.colorImages[color]
-            : '../static-resources/default/products/introuvable-point-interogation.webp';
-        
-        const imgUrl = formatImageUrl(rawUrl, 300); // <--- AJOUT ICI
+        if (product.colors && product.colors.length > 0) {
+            product.colors.forEach(color => {
+                const rawUrl = (product.colorImages && product.colorImages[color])
+                    ? product.colorImages[color]
+                    : '../static-resources/default/products/introuvable-point-interogation.webp';
+                const imgUrl = formatImageUrl(rawUrl, 300);
 
-        colorThumbnailBloc += `
-            <div class="color-thumbnail-wrapper" onclick="selectProductColor('${color}');">
-                <img title="${color}" class="color-thumbnail-image"
-                    src="${imgUrl}" 
-                    alt="Couleur ${color}" loading="lazy"
-                    onerror="this.onerror=null; this.src='../static-resources/default/products/introuvable-point-interogation.webp';">
-            </div>`;
-    });
-}
-        
+                colorThumbnailBloc += `
+                    <div class="color-thumbnail-wrapper" onclick="selectProductColor('${color}');">
+                        <img title="${color}" class="color-thumbnail-image"
+                            src="${imgUrl}"
+                            alt="Couleur ${color}" loading="lazy"
+                            onerror="this.onerror=null; this.src='../static-resources/default/products/introuvable-point-interogation.webp';">
+                    </div>`;
+            });
+        }
+
         if (colorContainer) {
             colorContainer.innerHTML = colorThumbnailBloc;
             colorContainer.style.opacity = '1';

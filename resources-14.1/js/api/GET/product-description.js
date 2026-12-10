@@ -13,8 +13,7 @@ function initializeProductDescription(container) {
         toggle.hidden = true;
 
         const lineHeight = parseFloat(getComputedStyle(description).lineHeight);
-        const needsPreview = description.getBoundingClientRect().height > lineHeight * 2.5 + 0.5
-            || content.querySelector('.sage-pricing-details');
+        const needsPreview = description.getBoundingClientRect().height > lineHeight * 2.5 + 0.5;
         if (!needsPreview) return;
 
         const text = Array.from(description.innerText.replace(/\s+/g, ' ').trim());

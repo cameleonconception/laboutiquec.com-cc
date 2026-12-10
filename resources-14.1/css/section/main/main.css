@@ -770,10 +770,6 @@ height:fit-content;
     white-space:nowrap;
 }
 
-.product-description-text + .sage-pricing-details{
-    margin-top:20px;
-}
-
 button.product-description-toggle{
     height:auto;
     padding:0;
@@ -785,7 +781,7 @@ button.product-description-toggle{
 
 button.product-description-toggle[aria-expanded="true"]{
     display:block;
-    margin:15px 0 0 auto;
+    margin:0 0 0 auto;
 }
 
 button.product-description-toggle:hover:not(.loading, .secondary){

@@ -662,6 +662,14 @@ function displayProductDetails(product, container, similarProducts) {
                 <button type="button" class="product-description-less-toggle product-description-toggle" aria-controls="product-description-content" aria-expanded="false" hidden>Voir plus</button>
             </div>
         `;
+        const description = textBlock.querySelector('.product-description-text');
+        const pricingDetails = description.querySelector('.sage-pricing-details');
+        if (pricingDetails) {
+            const remainingContent = document.createRange();
+            remainingContent.selectNodeContents(description);
+            remainingContent.setStartBefore(pricingDetails);
+            textBlock.querySelector('.product-description').after(remainingContent.extractContents());
+        }
         initializeProductDescription(textBlock);
         const supplierName = textBlock.querySelector('.supplier-name');
         if (isAdmin && product.supplier?.name) {
