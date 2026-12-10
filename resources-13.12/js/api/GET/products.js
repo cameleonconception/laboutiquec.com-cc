@@ -426,7 +426,7 @@ document.addEventListener("DOMContentLoaded", function () {
   let productContainer = document.getElementById("products-container");
   let filterSection = document.getElementById("filter-section");
 
-  showSkeletons(productContainer, 10);
+  showSkeletons(productContainer, 16);
 
   const URL = window.location.search;
   const searchParams = new URLSearchParams(URL);
@@ -1200,7 +1200,7 @@ function toggleFilterSection() {
   }
 }
 
-function showSkeletons(container, count = 8) {
+function showSkeletons(container, count = 16) {
   let skeletonsHtml = "";
   for (let i = 0; i < count; i++) {
     skeletonsHtml += `<div class="skeleton-card"></div>`;

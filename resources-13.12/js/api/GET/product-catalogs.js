@@ -56,10 +56,15 @@
     const editCancel = manager.querySelector('#catalog-edit-cancel');
     const editMessage = manager.querySelector('.catalog-edit-message');
     let editingId = null;
+    let messageTimeout;
 
-    function setMessage(text, isError = false) {
+    function setMessage(text, isError = false, duration = 0) {
+        clearTimeout(messageTimeout);
         message.textContent = text;
         message.classList.toggle('error', isError);
+        if (duration > 0) {
+            messageTimeout = setTimeout(() => { message.textContent = ''; }, duration);
+        }
     }
 
     function setPending(value) {
@@ -212,7 +217,7 @@
             );
             render();
             dialog.close();
-            setMessage(editingId < 0 ? '' : 'Catalogue modifié pour tous ses produits.');
+            setMessage(editingId < 0 ? '' : 'Catalogue modifié pour tous ses produits.', false, editingId < 0 ? 0 : 3000);
         } catch (error) {
             editMessage.textContent = `Erreur : ${error.message}`;
         } finally {
