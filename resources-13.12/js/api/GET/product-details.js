@@ -734,7 +734,7 @@ function buildSagePricingHtml(product) {
     if (rows.length === 0 && productDetails.length === 0 && !additionalCharges) return '';
 
     const pricingNote = rows.length > 0
-        ? 'Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.<br>'
+        ? '* Les prix peuvent varier selon la quantité, les options ajoutées et le mode de personnalisation. La quantité minimale de commande peut être inférieure à la première échelle de prix affichée; ce tableau est fourni à titre indicatif afin de vous donner une bonne idée du prix.<br>'
         : '';
     const noteContent = [pricingNote, ...productDetails, additionalCharges].filter(Boolean).join('<br>');
 
@@ -745,7 +745,7 @@ function buildSagePricingHtml(product) {
                     <thead>
                         <tr>
                             <th>Quantité</th>
-                            <th>Prix unitaire</th>
+                            <th>Prix unitaire *</th>
                             ${hasNetPrices ? '<th>Prix net (admin)</th>' : ''}
                         </tr>
                     </thead>
@@ -846,8 +846,6 @@ function displayProductDetails(product, container, similarProducts = []) {
                         <p class="light">Les prix varient en fonction du nombre d'articles total de votre commande ainsi que de la grandeur des logos.</p>
                         <p class="light">Des questions ou souhaitez vérifier l'inventaire ? <a href="https://cameleonconception.com/contact">Contactez-nous</a></p>
                         <div>
-                        <p class="light">Catégorie(s) : </p>
-                        ${product.categories ? product.categories.map(categorie => `<a href="../?categories=${categorie}"><span class="light">${categorie}</span></a>`).join('<span class="light">, </span>') : ''}
                         </div>
                     </div> 
                     <div id="similarProductsContainer">
@@ -888,9 +886,16 @@ function displayProductDetails(product, container, similarProducts = []) {
             textBlock.innerHTML = `
                 <h1 class="title">${product.name}</h1>
                 <p class='light product-sku' style="margin-top:-10px;">${product.sku}<span class="light supplier-name"></span></p>
-                <p>${decodeBase64UTF8(product.description)}</p>
-                ${buildSagePricingHtml(product)}
+                <div class="product-description">
+                    <div id="product-description-content">
+                        <div class="product-description-text">${decodeBase64UTF8(product.description)}</div>
+                        ${buildSagePricingHtml(product)}
+                    </div>
+                    <div class="product-description-preview" hidden></div>
+                    <button type="button" class="product-description-less-toggle product-description-toggle" aria-controls="product-description-content" aria-expanded="false" hidden>Voir plus</button>
+                </div>
             `;
+            initializeProductDescription(textBlock);
             const supplierName = textBlock.querySelector('.supplier-name');
             const isAdmin = document.querySelector('.contentPage')?.dataset.admin === 'true';
             const name = product.adminDetails?.supplierName || product.supplier?.name;

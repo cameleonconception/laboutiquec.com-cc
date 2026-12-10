@@ -762,6 +762,42 @@ height:fit-content;
     font-size: 2rem;
 }
 
+.product-description-preview{
+    overflow-wrap:anywhere;
+}
+
+.product-description-preview-more{
+    white-space:nowrap;
+}
+
+.product-description-text + .sage-pricing-details{
+    margin-top:20px;
+}
+
+button.product-description-toggle{
+    height:auto;
+    padding:0;
+    background:transparent;
+    color:var(--primary-color);
+    text-decoration:underline;
+    white-space:nowrap;
+}
+
+button.product-description-toggle[aria-expanded="true"]{
+    display:block;
+    margin:15px 0 0 auto;
+}
+
+button.product-description-toggle:hover:not(.loading, .secondary){
+    background:transparent;
+    color:var(--accent-color);
+}
+
+button.product-description-toggle:focus-visible{
+    outline:2px solid var(--primary-color);
+    outline-offset:2px;
+}
+
 
 .productInfo #technicalInfo{
     display: flex;

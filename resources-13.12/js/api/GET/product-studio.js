@@ -589,9 +589,7 @@ function displayProductDetails(product, container, similarProducts) {
                         <p class="light">Les prix varient en fonction du nombre d'articles total de votre commande ainsi que de la grandeur des logos.</p>
                         <p class="light">Des questions ou souhaitez vérifier l'inventaire ? <a href="https://cameleonconception.com/contact">Contactez-nous</a></p>
                         <div>
-                        <p class="light">Catégorie(s) : </p>
-                        ${product.categories.map(categorie => `<a href="../?categories=${categorie}"><span class="light">${categorie}</span></a>`).join('<span class="light">, </span>')}
-                        </div>
+                     </div>
                     </div> 
 <div id="similarProductsContainer">
     <div id="similarScrollContainer" class="similar-scroll-container">
@@ -642,8 +640,15 @@ function displayProductDetails(product, container, similarProducts) {
         textBlock.innerHTML = `
             <h1 class="title">${product.name}</h1>
             <p class='light product-sku' style="margin-top:-10px;">${product.sku}<span class="light supplier-name"></span></p>
-            <p>${decodeBase64UTF8(product.description)}</p>
+            <div class="product-description">
+                <div id="product-description-content">
+                    <div class="product-description-text">${decodeBase64UTF8(product.description)}</div>
+                </div>
+                <div class="product-description-preview" hidden></div>
+                <button type="button" class="product-description-less-toggle product-description-toggle" aria-controls="product-description-content" aria-expanded="false" hidden>Voir plus</button>
+            </div>
         `;
+        initializeProductDescription(textBlock);
         const supplierName = textBlock.querySelector('.supplier-name');
         if (isAdmin && product.supplier?.name) {
             supplierName.textContent = " - " + product.supplier.name;
